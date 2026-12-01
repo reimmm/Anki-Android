@@ -27,35 +27,36 @@
 1. **Kiosk モード（任意 QR ロック／解除 & 学習カード数に応じた自由時間）**
    - ADB の Device Owner 権限を用いて端末で AnkiDroid AA のみを起動する専用 Kiosk モードを搭載（音量ボタン・電源ボタンはロック中もそのまま使用可能）。
    - 任意の QR コードをスキャンして鍵として登録し、同じ QR コードでロック／解除（オフライン内蔵カメラ QR スキャナー）。
-   - 学習カード数に応じて他アプリを使える自由時間を獲得（デフォルト **100問 = 10分**、`gradle.properties` の `kioskRewardCards` / `kioskRewardMinutes` またはビルド時 `-P` オプションで変更可能）。**他端末（PC / iOS / Web 等）で学習して AnkiWeb Sync した分も `revlog` から自動反映**され、手動リスケジュール除外・Undo／再同期の二重付与防止・端末時計巻き戻し防止に対応。
+   - 学習カード数に応じて他アプリを使える自由時間を獲得（デフォルト **100問 = 10分**、`gradle.properties` の `kioskRewardCards` / `kioskRewardMinutes` またはビルド時 `-P` オプションで変更可能）。**他端末（PC / iOS / Web 等）で学習して AnkiWeb Sync した分も `revlog` から自動反映**され、QR 解除／再ロック時の自由時間・カード端数進捗の保持、手動リスケジュール除外、Undo／再同期の二重付与防止、端末時計巻き戻し防止に対応。
    - Device Owner 初期設定コマンド（1回のみ）：
      ```bash
      adb shell dpm set-device-owner com.ichi2.anki.autoadvance/com.ichi2.anki.kiosk.KioskDeviceAdminReceiver
      ```
-2. **Auto Advance タイマー・状態遷移の競合バグ修正（新旧学習画面両対応）**
+2. **「Android 画面をロック」ショートカット（音声・自動進行停止連動）**
+   - `設定 > コントロール > その他 > Android 画面をロック` からキーボードキー・タップ／ジェスチャー・ゲームパッド・アプリバーに割り当て可能。実行時に再生中の音声・TTS と Auto Advance を即時停止して画面をロック。
+3. **Auto Advance タイマー・状態遷移の競合バグ修正（新旧学習画面両対応）**
    - Undo / Redo / Bury / Suspend / Delete / 解答表示時に古いタイマーや前カードの遅延メディア完了通知が残って勝手に進行する不具合を解消。
    - 音声自動再生が OFF の場合に `waitForAudio` でタイマーが停止してしまう問題を修正。
-3. **メディア再再生連動 & 「回答のメディアを再再生」アクション追加**
+4. **メディア再再生連動 & 「回答のメディアを再再生」アクション追加**
    - メディア再再生時に Auto Advance タイマーをリセット（`waitForAudio` 有効時は再再生完了後に再スケジュール）。
    - 裏面表示中に裏面メディアのみを聞き直せるコントロール **「回答のメディアを再再生（`Replay answer media`）」** を追加。
    - Auto Advance を OFF にした瞬間に再生中のカード音声・TTS を即時停止。
-4. **ソフトマリンバ効果音フィードバック & Good ミュート設定**
+5. **ソフトマリンバ効果音フィードバック & Good ミュート設定**
    - 新学習画面で `Again` / `Hard` / `Good` / `Easy` 回答時および `Auto Advance ON/OFF` 切替時に低遅延チャイムを再生（メディア音量連動）。
    - `設定 > 学習画面 > Good の効果音を鳴らさない` で `Good` 回答時のみ無音化可能。
-5. **Tasker 等の外部連携用 Broadcast Intent**
+6. **Tasker 等の外部連携用 Broadcast Intent**
    - 学習画面を開いている間のみ応答するトグル用 Broadcast を搭載：
      - Action: `com.ichi2.anki.TOGGLE_AUTO_ADVANCE`
      - Package: `com.ichi2.anki.autoadvance`
      - Target: `Broadcast Receiver`
-6. **学習中・プレビュー中の BGM 連続ダッキング**
+7. **学習中・プレビュー中の BGM 連続ダッキング**
    - `設定 > 復習 > 学習中は背景音楽の音量を下げ続ける`（デフォルト ON）により、カード音声の合間に他アプリの音楽音量が上下するポンピング現象を防止。
-7. **公式版との共存インストール完全対応**
+8. **公式版との共存インストール完全対応**
    - `CardContentProvider` の Authority / Permission を `BuildConfig.APPLICATION_ID` ベースに動的化し、公式版 AnkiDroid（`com.ichi2.anki`）と競合なく同居可能。
 
 ---
 
-## 詳細ドキュメント
+## 公式版（Upstream `v2.25.3`）からの全差分・詳細ドキュメント
 
-全変更の技術仕様・追加設定キー・コミット履歴の詳細は以下を参照してください：
-
-- [`docs/CUSTOM_CHANGES.md` (`stable/v2.25.3-auto-advance`)](https://github.com/reimmm/Anki-Android/blob/stable/v2.25.3-auto-advance/docs/CUSTOM_CHANGES.md)
+- **公式差分ドキュメント**: [`docs/CUSTOM_CHANGES.md` (`stable/v2.25.3-auto-advance`)](https://github.com/reimmm/Anki-Android/blob/stable/v2.25.3-auto-advance/docs/CUSTOM_CHANGES.md)
+- **GitHub コード差分比較**: [`d9bf072f81...stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/compare/d9bf072f81...stable/v2.25.3-auto-advance)
