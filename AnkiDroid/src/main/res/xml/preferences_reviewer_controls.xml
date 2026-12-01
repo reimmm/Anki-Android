@@ -278,6 +278,11 @@
             android:title="@string/gesture_show_all_hints"
             android:icon="@drawable/ic_lightbulb_stars"
             />
+        <com.ichi2.preferences.ReviewerControlPreference
+            android:key="@string/lock_device_command_key"
+            android:title="@string/lock_device"
+            android:icon="@drawable/ic_baseline_lock_24"
+            />
     </PreferenceCategory>
 
     <com.ichi2.anki.preferences.ExtendedPreferenceCategory

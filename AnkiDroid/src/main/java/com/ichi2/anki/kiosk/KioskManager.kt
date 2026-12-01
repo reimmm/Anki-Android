@@ -613,6 +613,48 @@ object KioskManager {
         )
     }
 
+    /**
+     * Immediately locks the Android screen using [DevicePolicyManager.lockNow] when Device Admin
+     * or Device Owner permission is active. If not active yet (and not inside Kiosk LockTask),
+     * launches the system Device Admin activation prompt so the user can grant permission.
+     */
+    fun lockDeviceScreen(context: Context): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        if (dpm == null) {
+            showThemedToast(context, R.string.lock_device_requires_admin, false)
+            return false
+        }
+        val admin = KioskDeviceAdminReceiver.getComponentName(context)
+        if (dpm.isAdminActive(admin) || isDeviceOwner(context)) {
+            val locked =
+                runCatching {
+                    dpm.lockNow()
+                    true
+                }.onFailure { e ->
+                    Timber.w(e, "Failed to lock Android screen via DevicePolicyManager")
+                }.getOrDefault(false)
+            if (locked) return true
+        }
+        if (context is Activity && !shouldEnforceLockTask(context)) {
+            runCatching {
+                val intent =
+                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                        putExtra(
+                            DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            context.getString(R.string.lock_device_admin_explanation),
+                        )
+                    }
+                context.startActivity(intent)
+            }.onFailure {
+                showThemedToast(context, R.string.lock_device_requires_admin, false)
+            }
+        } else {
+            showThemedToast(context, R.string.lock_device_requires_admin, false)
+        }
+        return false
+    }
+
     fun formatDuration(millis: Long): String {
         val totalSeconds = ((millis.coerceAtLeast(0L) + 999L) / 1000L).takeIf { millis > 0L } ?: 0L
         val hours = totalSeconds / 3600L

@@ -29,6 +29,7 @@ enum class ViewerCommand : MappableAction<ReviewerBinding> {
     DELETE,
     PLAY_MEDIA,
     PLAY_ANSWER_MEDIA,
+    LOCK_DEVICE,
     EXIT,
     BURY_NOTE,
     SUSPEND_NOTE,
@@ -165,6 +166,7 @@ enum class ViewerCommand : MappableAction<ReviewerBinding> {
                 ADD_NOTE -> listOf(keyCode(KeyEvent.KEYCODE_A, CardSide.BOTH))
                 SHOW_ANSWER,
                 PLAY_ANSWER_MEDIA,
+                LOCK_DEVICE,
                 DELETE,
                 EXIT,
                 UNSET_FLAG,

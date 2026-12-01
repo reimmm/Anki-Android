@@ -276,6 +276,9 @@ class ReviewerFragment :
         viewModel.answerFeedbackFlow.collectIn(lifecycleScope) { ease ->
             soundFeedback?.playAnswerFeedback(ease)
         }
+        viewModel.lockDeviceFlow.collectIn(lifecycleScope) {
+            KioskManager.lockDeviceScreen(requireActivity())
+        }
 
         KioskManager.rewardEarnedFlow.flowWithLifecycle(lifecycle).collectIn(lifecycleScope) { rewardUpdate ->
             if (rewardUpdate.grantedMinutes > 0) {

@@ -116,6 +116,7 @@ import com.ichi2.anki.dialogs.TtsPlaybackErrorDialog
 import com.ichi2.anki.dialogs.TtsVoicesDialogFragment
 import com.ichi2.anki.dialogs.tags.TagsDialogFactory
 import com.ichi2.anki.dialogs.tags.TagsDialogListener
+import com.ichi2.anki.kiosk.KioskManager
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.CardId
 import com.ichi2.anki.libanki.Collection
@@ -1804,6 +1805,15 @@ abstract class AbstractFlashcardViewer :
 
             ViewerCommand.PLAY_ANSWER_MEDIA -> {
                 playAnswerMedia()
+                true
+            }
+
+            ViewerCommand.LOCK_DEVICE -> {
+                automaticAnswer.disable()
+                launchCatchingTask {
+                    stopCardMediaPlayer()
+                    KioskManager.lockDeviceScreen(this@AbstractFlashcardViewer)
+                }
                 true
             }
 

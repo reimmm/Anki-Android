@@ -112,6 +112,7 @@ class ReviewerViewModel(
     val voiceRecorderEnabledFlow = MutableStateFlow(repository.isRecordVoiceEnabled)
     val whiteboardEnabledFlow = MutableStateFlow(repository.isWhiteboardEnabled)
     val replayVoiceFlow = MutableSharedFlow<Unit>()
+    val lockDeviceFlow = MutableSharedFlow<Unit>()
     val timeBoxReachedFlow = MutableSharedFlow<Collection.TimeboxReached>()
     val pageUpFlow = MutableSharedFlow<Unit>()
     val pageDownFlow = MutableSharedFlow<Unit>()
@@ -852,10 +853,23 @@ class ReviewerViewModel(
                         ViewerAction.BROWSE -> emitBrowseDestination()
                         ViewerAction.PLAY_MEDIA -> replayMedia()
                         ViewerAction.PLAY_ANSWER_MEDIA -> replayAnswerMedia()
+                        ViewerAction.LOCK_DEVICE -> lockDevice()
                         ViewerAction.FLAG_MENU -> {}
                     }
                 }
             }
+    }
+
+    private suspend fun lockDevice() {
+        Timber.v("ReviewerViewModel::lockDevice")
+        waitingForReplayCompletion.set(false)
+        autoAdvance.cancelQuestionAndAnswerActionJobs()
+        if (autoAdvance.isEnabled) {
+            autoAdvance.isEnabled = false
+            isAutoAdvanceEnabledFlow.value = false
+        }
+        cardMediaPlayer.stop()
+        lockDeviceFlow.emit(Unit)
     }
 
     override fun processAction(

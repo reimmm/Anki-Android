@@ -493,5 +493,8 @@ opening the system text to speech settings fails">Failed to open text to speech 
     <string name="switch_profile" maxLength="41" comment="Title of the screen where the user switches between profiles">Switch profile</string>
     <string name="edit_profile" comment="Content description of the button that edits a profile in the profile list">Edit profile</string>
     <string name="delete_profile" comment="Content description of the button that deletes a profile in the profile list">Delete profile</string>
+    <string name="lock_device" maxLength="28">Lock Android screen</string>
+    <string name="lock_device_admin_explanation">Allows AnkiDroid AA shortcuts to lock the screen immediately.</string>
+    <string name="lock_device_requires_admin">Enable Device Admin or Device Owner to lock the screen</string>
 </resources>
 

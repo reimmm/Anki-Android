@@ -303,4 +303,16 @@ class KioskManagerTest : RobolectricTest() {
         assertEquals(17L * 60_000L, KioskManager.getBankedBreakMillis(targetContext))
         assertEquals(0, KioskManager.getStatusSnapshot(targetContext).progressInCurrentUnit)
     }
+
+    @Test
+    fun `lockDeviceScreen calls lockNow when admin is active and returns false otherwise`() {
+        val dpm = targetContext.getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        val shadowDpm = org.robolectric.Shadows.shadowOf(dpm)
+        val admin = KioskDeviceAdminReceiver.getComponentName(targetContext)
+
+        assertFalse(KioskManager.lockDeviceScreen(targetContext))
+
+        shadowDpm.setActiveAdmin(admin)
+        assertTrue(KioskManager.lockDeviceScreen(targetContext))
+    }
 }

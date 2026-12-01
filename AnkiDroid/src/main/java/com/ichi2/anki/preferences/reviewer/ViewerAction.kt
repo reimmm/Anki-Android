@@ -64,6 +64,7 @@ enum class ViewerAction(
     RECORD_VOICE(R.id.action_record_voice, R.drawable.ic_mic_outlined, DISABLED),
     PLAY_MEDIA(R.id.action_replay_media, R.drawable.ic_play_circle_white, DISABLED),
     PLAY_ANSWER_MEDIA(R.id.action_replay_answer_media, R.drawable.ic_play_circle_white, DISABLED),
+    LOCK_DEVICE(R.id.action_lock_device, R.drawable.ic_baseline_lock_24, DISABLED),
     USER_ACTION_1(R.id.user_action_1, R.drawable.user_action_1, DISABLED),
     USER_ACTION_2(R.id.user_action_2, R.drawable.user_action_2, DISABLED),
     USER_ACTION_3(R.id.user_action_3, R.drawable.user_action_3, DISABLED),
@@ -209,6 +210,7 @@ enum class ViewerAction(
             }
             // No default gestures
             PLAY_ANSWER_MEDIA,
+            LOCK_DEVICE,
             DELETE,
             CARD_INFO,
             TAG,
@@ -270,6 +272,7 @@ enum class ViewerAction(
                 RECORD_VOICE -> getString(R.string.record_voice)
                 PLAY_MEDIA -> getString(R.string.replay_media)
                 PLAY_ANSWER_MEDIA -> getString(R.string.replay_answer_media)
+                LOCK_DEVICE -> getString(R.string.lock_device)
                 USER_ACTION_1 -> getString(R.string.user_action_1)
                 USER_ACTION_2 -> getString(R.string.user_action_2)
                 USER_ACTION_3 -> getString(R.string.user_action_3)

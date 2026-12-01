@@ -158,6 +158,7 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | 設定スイッチ | `設定 > 学習画面` | Good の効果音を鳴らさない / `Mute Good answer sound` | `soundFeedbackMuteGood` | `false` |
 | 設定スイッチ | `設定 > 復習` | 学習中は背景音楽の音量を下げ続ける / `Duck background music while studying` | `duckBackgroundAudio` | `true` |
 | コントロール | `設定 > コントロール` | 回答のメディアを再再生 / `Replay answer media` | `binding_PLAY_ANSWER_MEDIA` | 割り当てなし |
+| コントロール | `設定 > コントロール > その他` | Android 画面をロック（音声・自動進行停止＋画面ロック） / `Lock Android screen` | `binding_LOCK_DEVICE` | 割り当てなし |
 | メニュー | デッキ一覧 / 学習画面メニュー | Kiosk モード / `Kiosk mode` | `R.id.action_kiosk_mode` | — |
 | ビルド設定 | `gradle.properties` | Kiosk 自由時間の必要カード数 / 付与分数 | `kioskRewardCards` / `kioskRewardMinutes` | `100` / `10` |
 | Broadcast | 学習画面表示中のみ | Auto Advance ON/OFF トグル | `com.ichi2.anki.TOGGLE_AUTO_ADVANCE` | — |

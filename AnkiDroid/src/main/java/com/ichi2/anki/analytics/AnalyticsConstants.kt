@@ -78,6 +78,7 @@ object AnalyticsConstants {
             R.string.delete_command_key,
             R.string.play_media_command_key,
             R.string.play_answer_media_command_key,
+            R.string.lock_device_command_key,
             R.string.abort_command_key,
             R.string.bury_note_command_key,
             R.string.suspend_note_command_key,

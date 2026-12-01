@@ -404,4 +404,7 @@
     <string name="switch_profile" maxLength="41" comment="Title of the screen where the user switches between profiles">プロファイルを切り替える</string>
     <string name="edit_profile" comment="Content description of the button that edits a profile in the profile list">プロファイルを編集</string>
     <string name="delete_profile" comment="Content description of the button that deletes a profile in the profile list">プロファイルを削除</string>
+    <string name="lock_device" maxLength="28">Android 画面をロック</string>
+    <string name="lock_device_admin_explanation">AnkiDroid AA のショートカットから画面を即座にロックできるようにします。</string>
+    <string name="lock_device_requires_admin">画面をロックするにはデバイス管理アプリまたは Device Owner を有効にしてください</string>
 </resources>
