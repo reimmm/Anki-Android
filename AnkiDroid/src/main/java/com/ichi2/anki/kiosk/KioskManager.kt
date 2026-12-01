@@ -47,6 +47,8 @@ object KioskManager {
     private const val KEY_BREAK_END_MS = "break_end_epoch_ms"
     private const val KEY_LOCK_STARTED_MS = "lock_started_epoch_ms"
     private const val KEY_CARRYOVER_CARDS = "carryover_reviewed_cards"
+    private const val KEY_REWARD_CARDS = "reward_cards_per_unit"
+    private const val KEY_REWARD_MINUTES = "reward_minutes_per_unit"
     private const val BREAK_ALARM_REQUEST_CODE = 29401
 
     @VisibleForTesting
@@ -60,6 +62,18 @@ object KioskManager {
 
     val rewardMinutesPerUnit: Int
         get() = (rewardMinutesOverride ?: BuildConfig.KIOSK_REWARD_MINUTES).coerceAtLeast(1)
+
+    fun getRewardCardsPerUnit(context: Context): Int {
+        rewardCardsOverride?.let { return it.coerceAtLeast(1) }
+        val saved = prefs(context).getInt(KEY_REWARD_CARDS, 0)
+        return if (saved > 0) saved else BuildConfig.KIOSK_REWARD_CARDS.coerceAtLeast(1)
+    }
+
+    fun getRewardMinutesPerUnit(context: Context): Int {
+        rewardMinutesOverride?.let { return it.coerceAtLeast(1) }
+        val saved = prefs(context).getInt(KEY_REWARD_MINUTES, 0)
+        return if (saved > 0) saved else BuildConfig.KIOSK_REWARD_MINUTES.coerceAtLeast(1)
+    }
 
     data class RewardUpdate(
         val grantedMinutes: Int,
@@ -136,7 +150,8 @@ object KioskManager {
         val banked = p.getLong(KEY_BANKED_BREAK_MS, 0L).coerceAtLeast(0L)
         val netCards = p.getLong(KEY_NET_REVIEWED_CARDS, 0L).coerceAtLeast(0L)
         val rewardedUnits = p.getLong(KEY_REWARDED_UNITS, 0L).coerceAtLeast(0L)
-        val perUnit = rewardCardsPerUnit
+        val perUnit = getRewardCardsPerUnit(context)
+        val minutesPerUnit = getRewardMinutesPerUnit(context)
         val nextTarget = (rewardedUnits + 1L) * perUnit.toLong()
         val untilNext = (nextTarget - netCards).coerceAtLeast(1L).toInt()
         val progressInUnit = (perUnit - untilNext).coerceIn(0, perUnit)
@@ -148,7 +163,7 @@ object KioskManager {
             hasQrKey = !p.getString(KEY_QR_HASH, null).isNullOrEmpty(),
             isDeviceOwner = isDeviceOwner(context),
             cardsPerUnit = perUnit,
-            minutesPerUnit = rewardMinutesPerUnit,
+            minutesPerUnit = minutesPerUnit,
             cardsUntilNextReward = untilNext,
             progressInCurrentUnit = progressInUnit,
         )
@@ -191,22 +206,30 @@ object KioskManager {
 
     /**
      * Verifies [rawPayload] and activates Kiosk lock if it matches the registered QR key.
-     * Preserves any previously banked break time and carried-over card progress.
+     * Persists [rewardCards] / [rewardMinutes] when specified and preserves any previously
+     * banked break time and carried-over card progress (clamped below the new card threshold).
      */
     fun lockWithQr(
         activity: Activity,
         rawPayload: String,
+        rewardCards: Int? = null,
+        rewardMinutes: Int? = null,
     ): Boolean {
         if (!verifyQrKey(activity, rawPayload)) return false
         cancelBreakAlarm(activity)
         KioskBreakTimerService.stop(activity)
         val p = prefs(activity)
-        val carryover = p.getLong(KEY_CARRYOVER_CARDS, 0L).coerceAtLeast(0L)
+        val effectiveCards = (rewardCards?.takeIf { it > 0 } ?: getRewardCardsPerUnit(activity)).coerceAtLeast(1)
+        val effectiveMinutes = (rewardMinutes?.takeIf { it > 0 } ?: getRewardMinutesPerUnit(activity)).coerceAtLeast(1)
+        val rawCarryover = p.getLong(KEY_CARRYOVER_CARDS, 0L).coerceAtLeast(0L)
+        val carryover = rawCarryover.coerceAtMost((effectiveCards - 1).coerceAtLeast(0).toLong())
         val existingBanked = p.getLong(KEY_BANKED_BREAK_MS, 0L).coerceAtLeast(0L)
         val now = TimeManager.time.intTimeMS()
         p.edit {
             putBoolean(KEY_IS_LOCKED, true)
             putLong(KEY_LOCK_STARTED_MS, now)
+            putInt(KEY_REWARD_CARDS, effectiveCards)
+            putInt(KEY_REWARD_MINUTES, effectiveMinutes)
             putLong(KEY_CARRYOVER_CARDS, carryover)
             putLong(KEY_NET_REVIEWED_CARDS, carryover)
             putLong(KEY_REWARDED_UNITS, 0L)
@@ -248,7 +271,7 @@ object KioskManager {
 
     /**
      * Records [count] answered review cards while Kiosk is locked and grants break minutes
-     * whenever a new [rewardCardsPerUnit] milestone is reached.
+     * whenever a new [getRewardCardsPerUnit] milestone is reached.
      */
     fun onCardsReviewed(
         context: Context,
@@ -272,8 +295,8 @@ object KioskManager {
     ): RewardUpdate? {
         if (!isKioskLocked(context)) return null
         val p = prefs(context)
-        val perUnit = rewardCardsPerUnit.toLong()
-        val minutesPerUnit = rewardMinutesPerUnit
+        val perUnit = getRewardCardsPerUnit(context).toLong()
+        val minutesPerUnit = getRewardMinutesPerUnit(context)
         val newNet = totalReviewedCardsSinceLock.coerceAtLeast(0L)
         val prevUnits = p.getLong(KEY_REWARDED_UNITS, 0L).coerceAtLeast(0L)
         val targetUnits = newNet / perUnit

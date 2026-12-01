@@ -10,9 +10,11 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -145,7 +147,7 @@ class KioskStatusDialogFragment : DialogFragment() {
             addActionButton().apply {
                 text = getString(R.string.kiosk_action_lock_qr)
                 setOnClickListener {
-                    qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.LOCK))
+                    showLockRewardConfigDialog(ctx)
                 }
             }
 
@@ -292,6 +294,91 @@ class KioskStatusDialogFragment : DialogFragment() {
                 }
             }
         }
+    }
+
+    private fun showLockRewardConfigDialog(ctx: Context) {
+        val density = ctx.resources.displayMetrics.density
+
+        fun dp(value: Int): Int = (value * density).toInt()
+
+        val form =
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(12), dp(24), dp(8))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            }
+
+        val cardsLabel =
+            TextView(ctx).apply {
+                text = getString(R.string.kiosk_lock_config_cards_label)
+                textSize = 14f
+            }
+        val currentCards = KioskManager.getRewardCardsPerUnit(ctx)
+        val cardsInput =
+            EditText(ctx).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(currentCards.toString())
+                setSelection(text.length)
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            }
+
+        val minutesLabel =
+            TextView(ctx).apply {
+                text = getString(R.string.kiosk_lock_config_minutes_label)
+                textSize = 14f
+                setPadding(0, dp(12), 0, 0)
+            }
+        val currentMinutes = KioskManager.getRewardMinutesPerUnit(ctx)
+        val minutesInput =
+            EditText(ctx).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(currentMinutes.toString())
+                setSelection(text.length)
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            }
+
+        form.addView(cardsLabel)
+        form.addView(cardsInput)
+        form.addView(minutesLabel)
+        form.addView(minutesInput)
+
+        val configDialog =
+            AlertDialog
+                .Builder(ctx)
+                .setTitle(R.string.kiosk_lock_config_title)
+                .setView(form)
+                .setPositiveButton(R.string.kiosk_lock_config_proceed, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .create()
+
+        configDialog.setOnShowListener {
+            configDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val cards =
+                    cardsInput.text
+                        ?.toString()
+                        ?.trim()
+                        ?.toIntOrNull()
+                val minutes =
+                    minutesInput.text
+                        ?.toString()
+                        ?.trim()
+                        ?.toIntOrNull()
+                if (cards == null || cards < 1 || minutes == null || minutes < 1) {
+                    showThemedToast(ctx, R.string.kiosk_lock_config_invalid, false)
+                    return@setOnClickListener
+                }
+                configDialog.dismiss()
+                qrScanLauncher.launch(
+                    KioskQrScannerActivity.createIntent(
+                        context = ctx,
+                        mode = ScanMode.LOCK,
+                        rewardCards = cards,
+                        rewardMinutes = minutes,
+                    ),
+                )
+            }
+        }
+        configDialog.show()
     }
 
     companion object {

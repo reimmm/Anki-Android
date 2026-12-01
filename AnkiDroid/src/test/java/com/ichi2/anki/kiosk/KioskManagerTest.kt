@@ -315,4 +315,40 @@ class KioskManagerTest : RobolectricTest() {
         shadowDpm.setActiveAdmin(admin)
         assertTrue(KioskManager.lockDeviceScreen(targetContext))
     }
+
+    @Test
+    fun `lockWithQr persists custom reward cards and minutes and safely clamps carryover`() {
+        KioskManager.rewardCardsOverride = null
+        KioskManager.rewardMinutesOverride = null
+        KioskManager.registerQrKey(targetContext, "qr-custom-rule")
+
+        // Lock with custom rule: 40 cards = 15 minutes
+        assertTrue(KioskManager.lockWithQr(activity, "qr-custom-rule", rewardCards = 40, rewardMinutes = 15))
+        assertEquals(40, KioskManager.getRewardCardsPerUnit(targetContext))
+        assertEquals(15, KioskManager.getRewardMinutesPerUnit(targetContext))
+        val snap1 = KioskManager.getStatusSnapshot(targetContext)
+        assertEquals(40, snap1.cardsPerUnit)
+        assertEquals(15, snap1.minutesPerUnit)
+
+        // Review 40 cards -> grants 15 minutes, then review 30 more cards (carryover = 30)
+        val earned1 = KioskManager.onCardsReviewed(targetContext, 40)!!
+        assertEquals(15, earned1.grantedMinutes)
+        assertEquals(15L * 60_000L, KioskManager.getBankedBreakMillis(targetContext))
+        KioskManager.onCardsReviewed(targetContext, 30)
+        assertEquals(30, KioskManager.getStatusSnapshot(targetContext).progressInCurrentUnit)
+
+        // Unlock and re-lock with a lower threshold: 20 cards = 5 minutes
+        assertTrue(KioskManager.unlockWithQr(activity, "qr-custom-rule"))
+        assertTrue(KioskManager.lockWithQr(activity, "qr-custom-rule", rewardCards = 20, rewardMinutes = 5))
+        assertEquals(20, KioskManager.getRewardCardsPerUnit(targetContext))
+        assertEquals(5, KioskManager.getRewardMinutesPerUnit(targetContext))
+        // Carryover (30) is clamped to 19 (below 20) so no unearned instant reward triggers
+        assertEquals(19, KioskManager.getStatusSnapshot(targetContext).progressInCurrentUnit)
+        assertEquals(15L * 60_000L, KioskManager.getBankedBreakMillis(targetContext))
+
+        // 1 more card completes the 20-card unit and adds +5 min (total 20 min)
+        val earned2 = KioskManager.onCardsReviewed(targetContext, 1)!!
+        assertEquals(5, earned2.grantedMinutes)
+        assertEquals(20L * 60_000L, KioskManager.getBankedBreakMillis(targetContext))
+    }
 }

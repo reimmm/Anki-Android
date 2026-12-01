@@ -90,7 +90,6 @@
     <string name="kiosk_scan_prompt_unlock">登録済みの QR コードをかざして Kiosk ロックを解除します</string>
     <string name="kiosk_scan_mismatch">登録された QR キーと一致しません</string>
     <string name="kiosk_qr_registered_toast">QR コードを Kiosk キーとして登録しました</string>
-    <string name="kiosk_locked_toast">Kiosk ロックを開始しました</string>
     <string name="kiosk_unlocked_toast">Kiosk ロックを解除しました</string>
     <string name="kiosk_camera_permission_required">QR コードの読み取りにはカメラ権限が必要です</string>
     <string name="kiosk_switch_camera">カメラ切替</string>
@@ -102,6 +101,12 @@
     <string name="kiosk_break_notification_channel">Kiosk 自由時間タイマー</string>
     <string name="kiosk_break_notification_title">Kiosk 自由時間中</string>
     <string name="kiosk_break_notification_text">他アプリ利用可能 — 残り時間: %s</string>
+    <string name="kiosk_lock_config_title">ロック時のご褒美設定</string>
+    <string name="kiosk_lock_config_cards_label">必要カード数（問）</string>
+    <string name="kiosk_lock_config_minutes_label">付与する自由時間（分）</string>
+    <string name="kiosk_lock_config_invalid">カード数・分数はどちらも 1 以上の整数を入力してください</string>
+    <string name="kiosk_lock_config_proceed">QR スキャンへ</string>
+    <string name="kiosk_locked_with_rule_toast">Kiosk ロック開始（%1$d問ごとに %2$d分）</string>
     <string name="leech_suspend_notification">このカードに \"leech\"  (苦戦、忘却多発) というタグを付け、学習を休止しました</string>
     <string name="leech_notification">このカードに \"leech\" (苦戦、忘却多発) というタグを付けました</string>
     <string name="webview_crash_unknown">原因不明のエラー</string>

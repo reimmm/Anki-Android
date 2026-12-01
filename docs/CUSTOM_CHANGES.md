@@ -148,8 +148,9 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
   - **QR ロック解除／再ロック時の自由時間・進捗保持**: QR で一時解除しても、保有している自由時間（および自由時間中の残り時間）と次の報酬までのカード端数進捗（`carryover_reviewed_cards`）は 0 にリセットされずそのまま引き継がれます。
   - ロック中は Device Owner により `CAMERA` / `RECORD_AUDIO` / `POST_NOTIFICATIONS` を自動付与し、`DISALLOW_CONFIG_DATE_TIME` で端末時計の巻き戻しによるタイマー延長・`revlog` 改ざんを防止します。
   - 自由時間中は `KioskBreakTimerService` が残り時間を通知バーでカウントダウンし、「学習に戻る」ボタンで残り時間を温存して早期再ロック可能。時間切れになると自動で AnkiDroid を最前面に戻して再ロックします。
-- **ビルド前カスタマイズ（`gradle.properties` / Gradle プロパティ）**
-  - `gradle.properties` の `kioskRewardCards=100` / `kioskRewardMinutes=10`、またはビルド時引数 `-PkioskRewardCards=50 -PkioskRewardMinutes=5` で `BuildConfig.KIOSK_REWARD_CARDS` / `BuildConfig.KIOSK_REWARD_MINUTES` を自由に変更できます。
+- **ロック時のご褒美ルール設定 & ビルド前デフォルト（`KioskStatusDialogFragment`, `KioskQrScannerActivity`, `gradle.properties`）**
+  - 「QR で Kiosk ロック開始」を押した際に、**必要カード数（問）**と**付与する自由時間（分）**をその都度指定して QR スキャンでロック確定できます（ロック中は変更不可、次回ロック時は前回設定値を自動入力）。
+  - 初回デフォルト値は `gradle.properties` の `kioskRewardCards=100` / `kioskRewardMinutes=10`（または `-PkioskRewardCards=... -PkioskRewardMinutes=...`）でビルド前に設定可能です。
 
 ---
 

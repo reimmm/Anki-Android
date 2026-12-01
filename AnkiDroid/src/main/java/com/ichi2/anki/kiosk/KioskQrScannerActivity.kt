@@ -50,6 +50,8 @@ class KioskQrScannerActivity : AnkiActivity() {
     private lateinit var scanMode: ScanMode
     private lateinit var cameraExecutor: ExecutorService
 
+    private var pendingRewardCards: Int? = null
+    private var pendingRewardMinutes: Int? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var activeCamera: Camera? = null
     private var lensFacing: Int = CameraSelector.LENS_FACING_BACK
@@ -74,6 +76,8 @@ class KioskQrScannerActivity : AnkiActivity() {
         super.onCreate(savedInstanceState)
         val modeOrdinal = intent.getIntExtra(EXTRA_SCAN_MODE, ScanMode.LOCK.ordinal)
         scanMode = ScanMode.entries.getOrElse(modeOrdinal) { ScanMode.LOCK }
+        pendingRewardCards = intent.getIntExtra(EXTRA_REWARD_CARDS, 0).takeIf { it > 0 }
+        pendingRewardMinutes = intent.getIntExtra(EXTRA_REWARD_MINUTES, 0).takeIf { it > 0 }
         cameraExecutor = Executors.newSingleThreadExecutor()
 
         setupUi()
@@ -151,6 +155,20 @@ class KioskQrScannerActivity : AnkiActivity() {
                 gravity = Gravity.CENTER
             }
         topOverlay.addView(promptTextView)
+
+        if (scanMode == ScanMode.LOCK) {
+            val cards = pendingRewardCards ?: KioskManager.getRewardCardsPerUnit(this)
+            val minutes = pendingRewardMinutes ?: KioskManager.getRewardMinutesPerUnit(this)
+            val rulePreviewText =
+                TextView(this).apply {
+                    text = getString(R.string.kiosk_reward_rule_summary, cards, minutes)
+                    setTextColor(0xFFB3E5FC.toInt())
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(6), 0, 0)
+                }
+            topOverlay.addView(rulePreviewText)
+        }
 
         statusTextView =
             TextView(this).apply {
@@ -309,9 +327,15 @@ class KioskQrScannerActivity : AnkiActivity() {
                 }
             }
             ScanMode.LOCK -> {
-                if (KioskManager.lockWithQr(this, qrText)) {
+                if (KioskManager.lockWithQr(this, qrText, pendingRewardCards, pendingRewardMinutes)) {
                     handledResult.set(true)
-                    showThemedToast(this, R.string.kiosk_locked_toast, true)
+                    val cards = KioskManager.getRewardCardsPerUnit(this)
+                    val minutes = KioskManager.getRewardMinutesPerUnit(this)
+                    showThemedToast(
+                        this,
+                        getString(R.string.kiosk_locked_with_rule_toast, cards, minutes),
+                        true,
+                    )
                     setResult(RESULT_OK)
                     finish()
                 } else {
@@ -340,14 +364,24 @@ class KioskQrScannerActivity : AnkiActivity() {
 
     companion object {
         private const val EXTRA_SCAN_MODE = "extra_scan_mode"
+        private const val EXTRA_REWARD_CARDS = "extra_reward_cards"
+        private const val EXTRA_REWARD_MINUTES = "extra_reward_minutes"
         private const val MISMATCH_FEEDBACK_COOLDOWN_MS = 1500L
 
         fun createIntent(
             context: Context,
             mode: ScanMode,
+            rewardCards: Int? = null,
+            rewardMinutes: Int? = null,
         ): Intent =
             Intent(context, KioskQrScannerActivity::class.java).apply {
                 putExtra(EXTRA_SCAN_MODE, mode.ordinal)
+                if (rewardCards != null && rewardCards > 0) {
+                    putExtra(EXTRA_REWARD_CARDS, rewardCards)
+                }
+                if (rewardMinutes != null && rewardMinutes > 0) {
+                    putExtra(EXTRA_REWARD_MINUTES, rewardMinutes)
+                }
             }
     }
 }
