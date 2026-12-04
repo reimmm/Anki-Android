@@ -7,18 +7,18 @@
 
 ## ダウンロード
 
-- **GitHub Releases（推奨）**: [`v2.25.3-aa.7`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.7)
+- **GitHub Releases（推奨）**: [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8)
 - **このブランチの最新 APK**: [`AnkiDroid-AA-arm64-v8a.apk`](./AnkiDroid-AA-arm64-v8a.apk)
 
 | 項目 | 値 |
 | :--- | :--- |
 | ファイル名 | `AnkiDroid-AA-arm64-v8a.apk` |
 | アプリ名 / パッケージ名 | `AnkiDroid AA` / `com.ichi2.anki.autoadvance`（公式版と共存可） |
-| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.7` / `versionCode = 322503307`） |
-| ソースコミット | [`621910814d`](https://github.com/reimmm/Anki-Android/commit/621910814d)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
+| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.8` / `versionCode = 322503308`） |
+| ソースコミット | [`7fd793680f`](https://github.com/reimmm/Anki-Android/commit/7fd793680f)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
 | 対応 ABI / SDK | `arm64-v8a`（Android 7.0 `minSdk 24` 〜 Android 16 `targetSdk 36`） |
-| サイズ | `41,805,311 bytes`（約 39.9 MB） |
-| SHA-256 | `85c94498e506255b5ac12029c7f2d8de62636daf5a3eb3a606aae5f7566c0032` |
+| サイズ | `41,840,380 bytes`（約 39.9 MB） |
+| SHA-256 | `53ba92ac9e610fa2e15a01c1139bab2abe0cc7db9c60ed8222c7b265b23e0bce` |
 
 ---
 
@@ -34,6 +34,8 @@
      ```
 2. **「Android 画面をロック」ショートカット（音声・自動進行停止連動）**
    - `設定 > コントロール > その他 > Android 画面をロック` からキーボードキー・タップ／ジェスチャー・ゲームパッド・アプリバーに割り当て可能。実行時に再生中の音声・TTS と Auto Advance を即時停止して画面をロック。
+   - ユーザー補助サービス（`KioskAccessibilityService`）を有効にすることで、Android 9+ で**指紋認証・顔認証・Extend Unlock を維持したままロック**可能（無効時は DevicePolicyManager へフォールバック）。
+   - **登録済みコントローラーの指定キーによるロック解除＆最後のデッキ自動起動**（Auto Advance ボタンと兼任可）および **Device Owner 権限を使った GitHub / ローカル APK 自己アップデート機能** を Kiosk メニューに搭載。
 3. **Auto Advance タイマー・状態遷移の競合バグ修正（新旧学習画面両対応）**
    - Undo / Redo / Bury / Suspend / Delete / 解答表示時に古いタイマーや前カードの遅延メディア完了通知が残って勝手に進行する不具合を解消。
    - 音声自動再生が OFF の場合に `waitForAudio` でタイマーが停止してしまう問題を修正。
