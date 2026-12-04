@@ -7,10 +7,13 @@ import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -25,15 +28,17 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.ichi2.anki.BuildConfig
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.kiosk.KioskQrScannerActivity.ScanMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Control dialog for Kiosk mode: displays lock/break status, Device Owner status,
- * pre-build reward settings (`KIOSK_REWARD_CARDS` / `KIOSK_REWARD_MINUTES`), progress toward
- * the next reward, and actions to register/lock/unlock via QR or start/pause a reward break.
+ * reward settings, Accessibility & controller unlock key setup, and Device Owner self-update.
  */
 class KioskStatusDialogFragment : DialogFragment() {
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -41,6 +46,8 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var statusLineText: TextView
     private lateinit var deviceOwnerText: TextView
     private lateinit var qrStatusText: TextView
+    private lateinit var accessibilityStatusText: TextView
+    private lateinit var controllerUnlockText: TextView
     private lateinit var rewardRuleText: TextView
     private lateinit var rewardProgressText: TextView
     private lateinit var rewardProgressBar: LinearProgressIndicator
@@ -51,6 +58,10 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var startBreakBtn: MaterialButton
     private lateinit var endBreakEarlyBtn: MaterialButton
     private lateinit var unlockQrBtn: MaterialButton
+    private lateinit var openAccessibilityBtn: MaterialButton
+    private lateinit var controllerUnlockBtn: MaterialButton
+    private lateinit var updateGithubBtn: MaterialButton
+    private lateinit var updateLocalApkBtn: MaterialButton
 
     private val refreshTick =
         object : Runnable {
@@ -73,6 +84,13 @@ class KioskStatusDialogFragment : DialogFragment() {
                         dismissAllowingStateLoss()
                     }
                 }
+            }
+        }
+
+    private val localApkPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null && isAdded && context != null) {
+                installLocalApkUri(requireContext(), uri)
             }
         }
 
@@ -110,6 +128,8 @@ class KioskStatusDialogFragment : DialogFragment() {
         statusLineText = addInfoText(bold = true)
         deviceOwnerText = addInfoText()
         qrStatusText = addInfoText()
+        accessibilityStatusText = addInfoText()
+        controllerUnlockText = addInfoText()
         rewardRuleText = addInfoText()
         rewardProgressText = addInfoText()
 
@@ -178,6 +198,39 @@ class KioskStatusDialogFragment : DialogFragment() {
                 }
             }
 
+        openAccessibilityBtn =
+            addActionButton().apply {
+                text = getString(R.string.kiosk_action_open_accessibility)
+                setOnClickListener {
+                    KioskAccessibilityService.openAccessibilitySettings(ctx)
+                }
+            }
+
+        controllerUnlockBtn =
+            addActionButton().apply {
+                setOnClickListener {
+                    showControllerKeyCaptureDialog(ctx)
+                }
+            }
+
+        updateGithubBtn =
+            addActionButton().apply {
+                text = getString(R.string.kiosk_action_update_github)
+                setOnClickListener {
+                    checkAndPromptGithubUpdate(ctx)
+                }
+            }
+
+        updateLocalApkBtn =
+            addActionButton().apply {
+                text = getString(R.string.kiosk_action_update_local_apk)
+                setOnClickListener {
+                    localApkPickerLauncher.launch(
+                        arrayOf("application/vnd.android.package-archive", "application/octet-stream"),
+                    )
+                }
+            }
+
         val scrollView =
             ScrollView(ctx).apply {
                 addView(container)
@@ -237,6 +290,24 @@ class KioskStatusDialogFragment : DialogFragment() {
                 getString(R.string.kiosk_qr_status_unregistered)
             }
 
+        val accessibilityActive = KioskAccessibilityService.isRunning()
+        accessibilityStatusText.text =
+            getString(
+                if (accessibilityActive) {
+                    R.string.kiosk_accessibility_status_active
+                } else {
+                    R.string.kiosk_accessibility_status_inactive
+                },
+            )
+
+        val controllerBinding = KioskControllerUnlockManager.getBinding(ctx)
+        controllerUnlockText.text =
+            if (controllerBinding != null) {
+                getString(R.string.kiosk_controller_unlock_registered, controllerBinding.formatDisplayLabel())
+            } else {
+                getString(R.string.kiosk_controller_unlock_unregistered)
+            }
+
         rewardRuleText.text =
             getString(
                 R.string.kiosk_reward_rule_summary,
@@ -273,10 +344,32 @@ class KioskStatusDialogFragment : DialogFragment() {
             startBreakBtn.visibility = View.GONE
             endBreakEarlyBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.GONE
+
+            openAccessibilityBtn.visibility =
+                if (!accessibilityActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+            controllerUnlockBtn.visibility = View.VISIBLE
+            controllerUnlockBtn.text =
+                getString(
+                    if (controllerBinding != null) {
+                        R.string.kiosk_action_change_controller_key
+                    } else {
+                        R.string.kiosk_action_register_controller_key
+                    },
+                )
+            updateGithubBtn.visibility = View.VISIBLE
+            updateLocalApkBtn.visibility = View.VISIBLE
         } else {
             registerOrChangeQrBtn.visibility = View.GONE
             lockQrBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.VISIBLE
+            openAccessibilityBtn.visibility = View.GONE
+            controllerUnlockBtn.visibility = View.GONE
+            updateGithubBtn.visibility = View.GONE
+            updateLocalApkBtn.visibility = View.GONE
             if (snap.isBreakActive) {
                 startBreakBtn.visibility = View.GONE
                 endBreakEarlyBtn.visibility = View.VISIBLE
@@ -293,6 +386,227 @@ class KioskStatusDialogFragment : DialogFragment() {
                     startBreakBtn.visibility = View.GONE
                 }
             }
+        }
+    }
+
+    private fun showControllerKeyCaptureDialog(ctx: Context) {
+        val existing = KioskControllerUnlockManager.getBinding(ctx)
+        val builder =
+            AlertDialog
+                .Builder(ctx)
+                .setTitle(R.string.kiosk_controller_capture_title)
+                .setMessage(R.string.kiosk_controller_capture_message)
+                .setNegativeButton(R.string.dialog_cancel, null)
+
+        if (existing != null) {
+            builder.setNeutralButton(R.string.kiosk_controller_capture_clear) { _, _ ->
+                KioskControllerUnlockManager.clearBinding(ctx)
+                showThemedToast(ctx, R.string.kiosk_controller_capture_cleared_toast, false)
+                refreshUi()
+            }
+        }
+
+        val captureDialog = builder.create()
+        captureDialog.setOnKeyListener { dialog, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                return@setOnKeyListener false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val registered = KioskControllerUnlockManager.registerBinding(ctx, event)
+                if (registered != null) {
+                    showThemedToast(
+                        ctx,
+                        getString(R.string.kiosk_controller_capture_saved_toast, registered.formatDisplayLabel()),
+                        false,
+                    )
+                    dialog.dismiss()
+                    refreshUi()
+                } else {
+                    showThemedToast(ctx, R.string.kiosk_controller_capture_invalid_toast, false)
+                }
+                return@setOnKeyListener true
+            }
+            event.action == KeyEvent.ACTION_UP
+        }
+        captureDialog.show()
+    }
+
+    private fun checkAndPromptGithubUpdate(ctx: Context) {
+        val checkingDialog =
+            AlertDialog
+                .Builder(ctx)
+                .setMessage(R.string.kiosk_update_checking)
+                .setCancelable(false)
+                .create()
+        checkingDialog.show()
+
+        lifecycleScope.launch {
+            val result = KioskSelfUpdater.fetchLatestRelease()
+            checkingDialog.dismiss()
+            if (!isAdded || context == null) return@launch
+
+            result
+                .onSuccess { release ->
+                    val isNewer = KioskSelfUpdater.isNewerRelease(BuildConfig.VERSION_NAME, release.tagName)
+                    val title =
+                        getString(
+                            if (isNewer) R.string.kiosk_update_available_title else R.string.kiosk_update_up_to_date_title,
+                            release.tagName,
+                        )
+                    val message =
+                        getString(
+                            R.string.kiosk_update_confirm_message,
+                            BuildConfig.VERSION_NAME,
+                            release.tagName,
+                        )
+                    AlertDialog
+                        .Builder(ctx)
+                        .setTitle(title)
+                        .setMessage(message)
+                        .setPositiveButton(R.string.kiosk_update_download_now) { _, _ ->
+                            downloadAndInstallFromGithub(ctx, release.apkUrl)
+                        }.setNegativeButton(R.string.dialog_cancel, null)
+                        .show()
+                }.onFailure { e ->
+                    showThemedToast(
+                        ctx,
+                        getString(R.string.kiosk_update_failed_toast, e.message ?: "network error"),
+                        false,
+                    )
+                }
+        }
+    }
+
+    private fun downloadAndInstallFromGithub(
+        ctx: Context,
+        apkUrl: String,
+    ) {
+        val density = ctx.resources.displayMetrics.density
+        val pad = (24 * density).toInt()
+        val messageView =
+            TextView(ctx).apply {
+                text = getString(R.string.kiosk_update_downloading, 0)
+                textSize = 14f
+            }
+        val progressBar =
+            LinearProgressIndicator(ctx).apply {
+                isIndeterminate = true
+                max = 100
+                layoutParams =
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = (12 * density).toInt()
+                    }
+            }
+        val box =
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, pad / 2)
+                addView(messageView)
+                addView(progressBar)
+            }
+        val progressDialog =
+            AlertDialog
+                .Builder(ctx)
+                .setTitle(R.string.kiosk_action_update_github)
+                .setView(box)
+                .setCancelable(false)
+                .create()
+        progressDialog.show()
+
+        lifecycleScope.launch {
+            val downloadResult =
+                KioskSelfUpdater.downloadApkToCache(ctx, apkUrl) { downloaded, total ->
+                    if (total > 0L) {
+                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        uiHandler.post {
+                            if (progressDialog.isShowing) {
+                                progressBar.isIndeterminate = false
+                                progressBar.progress = pct
+                                messageView.text = getString(R.string.kiosk_update_downloading, pct)
+                            }
+                        }
+                    }
+                }
+            val apkFile =
+                downloadResult.getOrElse { e ->
+                    progressDialog.dismiss()
+                    if (isAdded && context != null) {
+                        showThemedToast(
+                            ctx,
+                            getString(R.string.kiosk_update_failed_toast, e.message ?: "download error"),
+                            false,
+                        )
+                    }
+                    return@launch
+                }
+
+            withContext(Dispatchers.Main) {
+                if (progressDialog.isShowing) {
+                    progressBar.isIndeterminate = true
+                    messageView.text = getString(R.string.kiosk_update_installing)
+                }
+            }
+
+            val installResult = KioskSelfUpdater.installApkFile(ctx, apkFile, fromStoreOrNetwork = true)
+            progressDialog.dismiss()
+            if (!isAdded || context == null) return@launch
+
+            installResult
+                .onSuccess {
+                    showThemedToast(ctx, R.string.kiosk_update_committed_toast, false)
+                }.onFailure { e ->
+                    KioskSelfUpdater.cleanupCache(ctx)
+                    showThemedToast(
+                        ctx,
+                        getString(R.string.kiosk_update_failed_toast, e.message ?: "install error"),
+                        false,
+                    )
+                }
+        }
+    }
+
+    private fun installLocalApkUri(
+        ctx: Context,
+        uri: Uri,
+    ) {
+        val progressDialog =
+            AlertDialog
+                .Builder(ctx)
+                .setMessage(R.string.kiosk_update_installing)
+                .setCancelable(false)
+                .create()
+        progressDialog.show()
+
+        lifecycleScope.launch {
+            val copyResult = KioskSelfUpdater.copyUriToCache(ctx, uri)
+            val apkFile =
+                copyResult.getOrElse { e ->
+                    progressDialog.dismiss()
+                    if (isAdded && context != null) {
+                        showThemedToast(
+                            ctx,
+                            getString(R.string.kiosk_update_failed_toast, e.message ?: "read error"),
+                            false,
+                        )
+                    }
+                    return@launch
+                }
+
+            val installResult = KioskSelfUpdater.installApkFile(ctx, apkFile, fromStoreOrNetwork = false)
+            progressDialog.dismiss()
+            if (!isAdded || context == null) return@launch
+
+            installResult
+                .onSuccess {
+                    showThemedToast(ctx, R.string.kiosk_update_committed_toast, false)
+                }.onFailure { e ->
+                    KioskSelfUpdater.cleanupCache(ctx)
+                    showThemedToast(
+                        ctx,
+                        getString(R.string.kiosk_update_failed_toast, e.message ?: "install error"),
+                        false,
+                    )
+                }
         }
     }
 

@@ -87,6 +87,7 @@ import com.ichi2.anki.dialogs.ExportReadyDialog.Companion.REQUEST_EXPORT_SHARE
 import com.ichi2.anki.dialogs.SimpleMessageDialog
 import com.ichi2.anki.dialogs.handleExportReadyRequest
 import com.ichi2.anki.dialogs.viewmodel.ExportReadyViewModel
+import com.ichi2.anki.kiosk.KioskControllerUnlockManager
 import com.ichi2.anki.kiosk.KioskManager
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.receiver.SdCardReceiver
@@ -142,6 +143,8 @@ open class AnkiActivity(
             }
         }
 
+    private var appliedLockScreenFlags = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The hardware buttons should control the music volume
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -149,6 +152,7 @@ open class AnkiActivity(
         Themes.setTheme(this, savedInstanceState)
         disableXiaomiForceDarkMode(this)
         super.onCreate(savedInstanceState)
+        appliedLockScreenFlags = KioskControllerUnlockManager.applyLockScreenFlagsIfNeeded(this, intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             @Suppress("deprecation")
             window.navigationBarColor = getColor(R.color.transparent)
@@ -177,6 +181,13 @@ open class AnkiActivity(
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (KioskControllerUnlockManager.applyLockScreenFlagsIfNeeded(this, intent)) {
+            appliedLockScreenFlags = true
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         // Disable the notifications bar if running under the test monkey.
@@ -191,6 +202,10 @@ open class AnkiActivity(
     }
 
     override fun onStop() {
+        if (appliedLockScreenFlags) {
+            KioskControllerUnlockManager.clearLockScreenFlags(this)
+            appliedLockScreenFlags = false
+        }
         super.onStop()
         customTabActivityHelper.unbindCustomTabsService(this)
     }
@@ -206,6 +221,7 @@ open class AnkiActivity(
 
     override fun onResume() {
         super.onResume()
+        KioskControllerUnlockManager.onAnkiActivityResumed()
         KioskManager.enforceOnActivityResume(this)
         Analytics.sendAnalyticsScreenView(analyticsScreenName)
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(
@@ -213,6 +229,11 @@ open class AnkiActivity(
         )
         // Show any pending dialogs which were stored persistently
         dialogHandler.executeMessage()
+    }
+
+    override fun onPause() {
+        KioskControllerUnlockManager.onAnkiActivityPaused()
+        super.onPause()
     }
 
     open fun setViewBinding(binding: ViewBinding) {

@@ -16,7 +16,7 @@
 | :--- | :--- |
 | アプリ表示名 | `AnkiDroid AA` |
 | パッケージ名 (`applicationId`) | `com.ichi2.anki.autoadvance`（公式版 `com.ichi2.anki` と同一端末に共存インストール可能） |
-| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.7` / `versionCode = 322503307`） |
+| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.8` / `versionCode = 322503308`） |
 | 対象 ABI / SDK | `arm64-v8a`（`minSdk = 24`, `targetSdk = 36`） |
 | ContentProvider Authority | `com.ichi2.anki.autoadvance.flashcards` |
 | DB 読み書き権限 | `com.ichi2.anki.autoadvance.permission.READ_WRITE_DATABASE` |
@@ -158,10 +158,21 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 
 ハンズフリー・ポケット内学習中に素早くスリープへ移行できるよう、キーボード操作・タップ／ジェスチャー・ゲームパッド・アプリバーに割り当て可能な端末ロックショートカットを追加しました。
 
-- **実装（`ViewerAction.LOCK_DEVICE`, `ViewerCommand.LOCK_DEVICE`, `ReviewerViewModel`, `ReviewerFragment`, `AbstractFlashcardViewer`, `KioskManager.lockDeviceScreen`）**
+- **実装（`ViewerAction.LOCK_DEVICE`, `ViewerCommand.LOCK_DEVICE`, `ReviewerViewModel`, `ReviewerFragment`, `AbstractFlashcardViewer`, `KioskManager.lockDeviceScreen`, `KioskAccessibilityService`）**
   - 新学習画面・旧学習画面の両方に対応（`設定 > コントロール > その他 > Android 画面をロック`）。
-  - ショートカット実行時、①再生中のカード音声・TTS を即時停止、②Auto Advance（自動進行）が有効なら停止、③`DevicePolicyManager.lockNow()`（`device_admin_kiosk.xml` の `<force-lock />`）で Android 画面を即時ロックします。
-  - Device Owner 未設定の端末でも、初回実行時に「デバイス管理アプリ」有効化画面を案内して利用可能にします。
+  - ショートカット実行時、①再生中のカード音声・TTS を即時停止、②Auto Advance（自動進行）が有効なら停止、③Android 9+ でユーザー補助サービス（`KioskAccessibilityService`）が有効な場合は **`GLOBAL_ACTION_LOCK_SCREEN`** で画面ロック（**指紋認証・顔認証・Extend Unlock を維持**）、無効時は `DevicePolicyManager.lockNow()` へフォールバックします。
+  - ユーザー補助サービスは画面内容の読み取り権限を持たず（`canRetrieveWindowContent="false"`）、画面ロックと登録済みコントローラーキーの検知のみを行います。
+
+---
+
+### 3.9 特定コントローラーによるロック解除＆最後のデッキ自動起動 & アプリ内自己アップデート
+
+- **特定コントローラーの指定キーによるロック解除・最後のデッキ自動起動（`KioskAccessibilityService`, `KioskControllerUnlockManager`, `KioskControllerUnlockActivity`, `AnkiActivity`）**
+  - Kiosk メニュー（未ロック時）から任意の Bluetooth コントローラー＋ボタンの組み合わせを登録可能（`vendorId` / `productId` / デバイス名で特定コントローラーのみ識別）。
+  - ロック画面表示中にその登録コントローラーの登録キーを押すと、キー入力を消費したうえで（Auto Advance を誤発火させない）ロック解除（Extend Unlock / 非セキュアロック時は `requestDismissKeyguard()`、PIN/指紋ロック時は `setShowWhenLocked(true)` でロック画面上表示）し、**最後に開いていたデッキの学習画面（`Reviewer`）を自動起動**します（未学習カードが 0 枚の時はデッキ一覧を開きます）。
+  - 学習画面表示中・ロック解除済み時はキーイベントをそのまま通すため、**Auto Advance ボタン等と完全に兼任**できます。
+- **Device Owner アプリ内自己アップデート（`KioskSelfUpdater`, `KioskSelfUpdateReceiver`, `KioskStatusDialogFragment`）**
+  - Kiosk メニュー（未ロック時）から **GitHub の最新リリース確認 → APK ダウンロード → `PackageInstaller.Session` による上書きインストール** をスマホ単体・PC/ADB 不要で実行可能（端末内のローカル APK ファイルからの更新にも対応）。
 
 ---
 
@@ -184,13 +195,13 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | レイヤー | 変更・追加ファイル |
 | :--- | :--- |
 | **ビルド・依存関係** | `gradle.properties`, `gradle/libs.versions.toml`, `AnkiDroid/build.gradle` |
-| **マニフェスト・Device Admin** | `AnkiDroid/src/main/AndroidManifest.xml`, `AnkiDroid/src/amazon/AndroidManifest.xml`, `AnkiDroid/src/main/res/xml/device_admin_kiosk.xml` |
-| **Kiosk パッケージ（新規）** | `AnkiDroid/src/main/java/com/ichi2/anki/kiosk/` 配下 8 ファイル（`KioskManager.kt`, `KioskQrScannerActivity.kt`, `KioskQrDecoder.kt`, `KioskStatusDialogFragment.kt`, `KioskBreakTimerService.kt`, `KioskHomeActivity.kt`, `KioskDeviceAdminReceiver.kt`, `KioskBootReceiver.kt`） |
+| **マニフェスト・Device Admin・Accessibility** | `AnkiDroid/src/main/AndroidManifest.xml`, `AnkiDroid/src/amazon/AndroidManifest.xml`, `AnkiDroid/src/main/res/xml/device_admin_kiosk.xml`, `AnkiDroid/src/main/res/xml/kiosk_accessibility_service.xml` |
+| **Kiosk パッケージ（新規）** | `AnkiDroid/src/main/java/com/ichi2/anki/kiosk/` 配下 13 ファイル（`KioskManager.kt`, `KioskQrScannerActivity.kt`, `KioskQrDecoder.kt`, `KioskStatusDialogFragment.kt`, `KioskBreakTimerService.kt`, `KioskHomeActivity.kt`, `KioskDeviceAdminReceiver.kt`, `KioskBootReceiver.kt`, `KioskAccessibilityService.kt`, `KioskControllerUnlockManager.kt`, `KioskControllerUnlockActivity.kt`, `KioskSelfUpdater.kt`, `KioskSelfUpdateReceiver.kt`） |
 | **新学習画面（Reviewer UI / VM）** | `ReviewerFragment.kt`, `ReviewerViewModel.kt`, `ReviewerSoundFeedback.kt`（新規）, `AutoAdvance.kt`, `AutoAdvanceSettings.kt`, `ReviewerMenuView.kt`, `ViewerAction.kt` |
 | **旧学習画面・共通メディア** | `AbstractFlashcardViewer.kt`, `Reviewer.kt`, `AutomaticAnswer.kt`, `ViewerCommand.kt`, `CardAudioFocusManager.kt`（新規）, `CardMediaPlayer.kt`, `SoundTagPlayer.kt`, `CardViewerFragment.kt`, `CardViewerViewModel.kt` |
 | **アプリ共通・同期・Provider** | `AnkiActivity.kt`, `DeckPicker.kt`, `Sync.kt`, `Undo.kt`, `IntentHandler.kt`, `NotificationChannel.kt`, `ManageSpaceActivity.kt`, `CardContentProvider.kt`, `Prefs.kt`, `AnalyticsConstants.kt` |
 | **リソース（文字列・設定・音）** | `res/values/02-strings.xml`, `res/values-ja/02-strings.xml`, `res/values/10-preferences.xml`, `res/values-ja/10-preferences.xml`, `res/values/ids.xml`, `res/values/preferences.xml`, `res/xml/preferences_reviewer.xml`, `res/xml/preferences_reviewer_controls.xml`, `res/xml/preferences_reviewing.xml`, `res/menu/deck_picker.xml`, `res/menu/reviewer.xml`, `res/raw/sound_feedback_*.wav`（6種） |
-| **単体テスト** | `KioskManagerTest.kt`, `KioskQrDecoderTest.kt`, `ReviewerViewModelTest.kt`, `ReviewerTest.kt`, `ReviewerFragmentTest.kt`, `ReviewerSoundFeedbackTest.kt`, `AutoAdvanceTest.kt`, `AutomaticAnswerTest.kt`, `CardAudioFocusManagerTest.kt`, `CardContentProviderTest.kt`, `ViewerCommandTest.kt` |
+| **単体テスト** | `KioskManagerTest.kt`, `KioskQrDecoderTest.kt`, `KioskSelfUpdaterTest.kt`, `KioskControllerUnlockManagerTest.kt`, `ReviewerViewModelTest.kt`, `ReviewerTest.kt`, `ReviewerFragmentTest.kt`, `ReviewerSoundFeedbackTest.kt`, `AutoAdvanceTest.kt`, `AutomaticAnswerTest.kt`, `CardAudioFocusManagerTest.kt`, `CardContentProviderTest.kt`, `ViewerCommandTest.kt` |
 
 ---
 
@@ -219,6 +230,8 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | `0674d9e602` | 2026-11-27 | `feat(kiosk): reconcile reward break count from revlog across AnkiWeb sync` |
 | `aca36c3ae5` | 2026-11-27 | `fix(kiosk): preserve banked break time and card progress across QR unlock and re-lock` |
 | `8b875a47d6` | 2026-12-01 | `feat(reviewer): add Lock Android screen shortcut stopping media playback` |
+| `c00af4ed83` | 2026-12-01 | `feat(kiosk): allow setting reward cards and break minutes when locking via QR` |
+| `621910814d` | 2026-12-01 | `chore(build): bump versionCode to 22503307 (arm64-v8a: 322503307) and versionName to 2.25.3-aa.7` |
 
 ### 6.2 GitHub Releases
 
@@ -229,3 +242,6 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | [`v2.25.3-aa.3`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.3) | `0674d9e602` | Kiosk 自由時間の他端末 AnkiWeb Sync（`revlog` 照合）対応・時計変更防止・録音権限自動付与 |
 | [`v2.25.3-aa.4`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.4) | `aca36c3ae5` | QR ロック解除／再ロック時の保有自由時間・カード端数進捗の引き継ぎ対応 |
 | [`v2.25.3-aa.5`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.5) | `8b875a47d6` | 「Android 画面をロック」ショートカット（音声・自動進行停止連動）追加 |
+| [`v2.25.3-aa.6`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.6) | `c00af4ed83` | QR ロック開始時のご褒美ルール（必要カード数・付与分数）設定ダイアログ追加 |
+| [`v2.25.3-aa.7`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.7) | `621910814d` | `versionCode` 引き上げ（`322503307`）・`versionName` 明示化（`2.25.3-aa.7`） |
+| [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8) | 最新 | 指紋対応画面ロック（Accessibility）・特定コントローラーによるロック解除＆最後のデッキ自動起動・GitHub/ローカル APK 自己アップデート追加 |

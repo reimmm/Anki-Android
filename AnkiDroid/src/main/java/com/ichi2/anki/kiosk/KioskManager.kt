@@ -446,6 +446,7 @@ object KioskManager {
     }
 
     fun onBootOrPackageReplaced(context: Context) {
+        KioskSelfUpdater.cleanupCache(context)
         syncSystemPolicies(context)
         if (!isKioskLocked(context)) return
         if (isBreakActive(context)) {
@@ -637,11 +638,17 @@ object KioskManager {
     }
 
     /**
-     * Immediately locks the Android screen using [DevicePolicyManager.lockNow] when Device Admin
-     * or Device Owner permission is active. If not active yet (and not inside Kiosk LockTask),
-     * launches the system Device Admin activation prompt so the user can grant permission.
+     * Immediately locks the Android screen.
+     *
+     * On Android 9+ prefers [KioskAccessibilityService.performBiometricFriendlyLock]
+     * (`GLOBAL_ACTION_LOCK_SCREEN`), which mimics the physical power button so fingerprint, face
+     * unlock, and Extend Unlock (Smart Lock) continue to work. Falls back to
+     * [DevicePolicyManager.lockNow] when Device Admin or Device Owner permission is active.
      */
     fun lockDeviceScreen(context: Context): Boolean {
+        if (KioskAccessibilityService.performBiometricFriendlyLock()) {
+            return true
+        }
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
         if (dpm == null) {
             showThemedToast(context, R.string.lock_device_requires_admin, false)
@@ -659,6 +666,12 @@ object KioskManager {
             if (locked) return true
         }
         if (context is Activity && !shouldEnforceLockTask(context)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                KioskAccessibilityService.openAccessibilitySettings(context)
+            ) {
+                showThemedToast(context, R.string.kiosk_accessibility_enable_toast, false)
+                return false
+            }
             runCatching {
                 val intent =
                     Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
