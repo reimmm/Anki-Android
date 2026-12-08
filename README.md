@@ -7,18 +7,18 @@
 
 ## ダウンロード
 
-- **GitHub Releases（推奨）**: [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8)
+- **GitHub Releases（推奨）**: [`v2.25.3-aa.9`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.9)
 - **このブランチの最新 APK**: [`AnkiDroid-AA-arm64-v8a.apk`](./AnkiDroid-AA-arm64-v8a.apk)
 
 | 項目 | 値 |
 | :--- | :--- |
 | ファイル名 | `AnkiDroid-AA-arm64-v8a.apk` |
 | アプリ名 / パッケージ名 | `AnkiDroid AA` / `com.ichi2.anki.autoadvance`（公式版と共存可） |
-| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.8` / `versionCode = 322503308`） |
-| ソースコミット | [`7fd793680f`](https://github.com/reimmm/Anki-Android/commit/7fd793680f)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
+| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.9` / `versionCode = 322503309`） |
+| ソースコミット | [`7eca731b6e`](https://github.com/reimmm/Anki-Android/commit/7eca731b6e)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
 | 対応 ABI / SDK | `arm64-v8a`（Android 7.0 `minSdk 24` 〜 Android 16 `targetSdk 36`） |
-| サイズ | `41,840,380 bytes`（約 39.9 MB） |
-| SHA-256 | `53ba92ac9e610fa2e15a01c1139bab2abe0cc7db9c60ed8222c7b265b23e0bce` |
+| サイズ | `41,871,956 bytes`（約 39.9 MB） |
+| SHA-256 | `88b78e8bb1547446dc6be9c03c232e28c3bb507fb01c4b2c130c39564f38beff` |
 
 ---
 
