@@ -93,6 +93,7 @@ import com.ichi2.anki.common.utils.ext.unregisterReceiverSilently
 import com.ichi2.anki.compat.CompatHelper.Companion.registerReceiverCompat
 import com.ichi2.anki.kiosk.KioskManager
 import com.ichi2.anki.kiosk.KioskStatusDialogFragment
+import com.ichi2.anki.kiosk.StudyNudgeManager
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.CardId
 import com.ichi2.anki.libanki.Collection
@@ -1636,6 +1637,7 @@ open class Reviewer :
         }.also {
             previousCardId = cardId
             val rewardUpdate = KioskManager.onCardsReviewed(this)
+            StudyNudgeManager.onCardReviewed(this, count = 1, deckId = currentCard?.did)
             if (rewardUpdate != null && rewardUpdate.grantedMinutes > 0) {
                 val message =
                     getString(

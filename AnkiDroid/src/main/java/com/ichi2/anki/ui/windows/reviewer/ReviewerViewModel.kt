@@ -27,6 +27,7 @@ import com.ichi2.anki.common.destinations.DeckOptionsEntry
 import com.ichi2.anki.common.destinations.NoteEditorDestination
 import com.ichi2.anki.common.destinations.StatisticsDestination
 import com.ichi2.anki.kiosk.KioskManager
+import com.ichi2.anki.kiosk.StudyNudgeManager
 import com.ichi2.anki.launchCatchingIO
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.CardId
@@ -594,6 +595,7 @@ class ReviewerViewModel(
 
         undoableOp(handler = this) { sched.answerCard(answer) }
         KioskManager.onCardsReviewed(appContext)
+        StudyNudgeManager.onCardReviewed(appContext, count = 1, deckId = card.did)
         answerFeedbackFlow.emit(rating)
         savedStateHandle[KEY_PREVIOUS_CARD_ID] = card.id
 

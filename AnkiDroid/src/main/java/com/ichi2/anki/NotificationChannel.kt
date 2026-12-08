@@ -75,6 +75,7 @@ enum class NotificationChannel(
     SYNC("Synchronization", R.string.sync_title, NotificationManagerCompat.IMPORTANCE_LOW),
     REVIEW_REMINDERS("Review Reminders", R.string.review_reminders_do_not_translate, NotificationManagerCompat.IMPORTANCE_DEFAULT),
     KIOSK_BREAK("Kiosk Break Timer", R.string.kiosk_break_notification_channel, NotificationManagerCompat.IMPORTANCE_LOW),
+    STUDY_NUDGE("Study Nudge Reminder", R.string.study_nudge_reminder_channel_name, NotificationManagerCompat.IMPORTANCE_DEFAULT),
     ;
 
     fun getName(res: Resources) = res.getString(nameId)

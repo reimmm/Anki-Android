@@ -4,13 +4,16 @@ package com.ichi2.anki.kiosk
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 import timber.log.Timber
 
 /**
@@ -20,20 +23,39 @@ import timber.log.Timber
  * 2. Detecting the user's registered Bluetooth controller + key on the lock screen to dismiss
  *    keyguard / show AnkiDroid and open the last studied deck while sharing the same button with
  *    in-app shortcuts (such as Auto Advance) when unlocked or studying.
+ * 3. Triggering gentle study nudges on device unlock (`ACTION_USER_PRESENT`) and when opening
+ *    user-selected target apps (`TYPE_WINDOW_STATE_CHANGED`, package name only, no window content).
  */
 class KioskAccessibilityService : AccessibilityService() {
     private var lastTriggerElapsedMs: Long = 0L
     private var consumedUnlockKeyCode: Int = KeyEvent.KEYCODE_UNKNOWN
     private var consumedUnlockAtMs: Long = 0L
+    private var userPresentReceiverRegistered = false
+
+    private val userPresentReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent?,
+            ) {
+                if (intent?.action == Intent.ACTION_USER_PRESENT) {
+                    StudyNudgeManager.onDeviceUnlocked(context)
+                }
+            }
+        }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        registerUserPresentReceiver()
         Timber.i("KioskAccessibilityService connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Window content inspection is intentionally disabled; nothing to handle here.
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg.isBlank() || pkg == packageName) return
+        StudyNudgeManager.onForegroundPackageChanged(this, pkg)
     }
 
     override fun onInterrupt() {
@@ -41,6 +63,7 @@ class KioskAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        unregisterUserPresentReceiver()
         if (instance === this) {
             instance = null
         }
@@ -48,10 +71,34 @@ class KioskAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        unregisterUserPresentReceiver()
         if (instance === this) {
             instance = null
         }
         super.onDestroy()
+    }
+
+    private fun registerUserPresentReceiver() {
+        if (userPresentReceiverRegistered) return
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                userPresentReceiver,
+                IntentFilter(Intent.ACTION_USER_PRESENT),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            userPresentReceiverRegistered = true
+        }.onFailure { e ->
+            Timber.w(e, "Failed to register ACTION_USER_PRESENT receiver")
+        }
+    }
+
+    private fun unregisterUserPresentReceiver() {
+        if (!userPresentReceiverRegistered) return
+        runCatching {
+            unregisterReceiver(userPresentReceiver)
+        }
+        userPresentReceiverRegistered = false
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {

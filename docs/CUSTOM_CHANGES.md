@@ -16,7 +16,7 @@
 | :--- | :--- |
 | アプリ表示名 | `AnkiDroid AA` |
 | パッケージ名 (`applicationId`) | `com.ichi2.anki.autoadvance`（公式版 `com.ichi2.anki` と同一端末に共存インストール可能） |
-| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.8` / `versionCode = 322503308`） |
+| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.9` / `versionCode = 322503309`） |
 | 対象 ABI / SDK | `arm64-v8a`（`minSdk = 24`, `targetSdk = 36`） |
 | ContentProvider Authority | `com.ichi2.anki.autoadvance.flashcards` |
 | DB 読み書き権限 | `com.ichi2.anki.autoadvance.permission.READ_WRITE_DATABASE` |
@@ -173,6 +173,20 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
   - 学習画面表示中・ロック解除済み時はキーイベントをそのまま通すため、**Auto Advance ボタン等と完全に兼任**できます。
 - **Device Owner アプリ内自己アップデート（`KioskSelfUpdater`, `KioskSelfUpdateReceiver`, `KioskStatusDialogFragment`）**
   - Kiosk メニュー（未ロック時）から **GitHub の最新リリース確認 → APK ダウンロード → `PackageInstaller.Session` による上書きインストール** をスマホ単体・PC/ADB 不要で実行可能（端末内のローカル APK ファイルからの更新にも対応）。
+
+---
+
+### 3.10 学習ナッジ（オーバーレイ形式の解除時／アプリ起動時学習 & 放置リマインダー通知）
+
+強制力のない「やさしいナッジ」として、以下の 3 経路で Anki 学習を促します（いずれも対象デッキの残り枚数が 0 枚なら発動・通知しません）。
+
+- **対象デッキ**: デフォルトは **「最後に勉強したデッキ」**（任意の特定デッキも指定可能）。
+- **オーバーレイ形式の即時復帰（`StudyNudgeOverlayActivity`, `StudyNudgeManager`）**:
+  - 元のアプリの上に半透明のフローティングカードとして `ReviewerFragment` を直接表示し、目標 **N 枚** 達成または **「スキップ」**／戻る操作で即座に閉じて **元のアプリへそのまま戻ります**。
+- **3 つのトリガー（`StudyNudgeSettingsDialogFragment`, `KioskAccessibilityService`, `StudyNudgeReminderReceiver`）**:
+  1. **スマホ解除時ナッジ**: ロック解除時に N 枚学習（クールダウン分数指定可・`0` 分で毎回）。
+  2. **特定アプリ起動時ナッジ**: 選択したアプリを開いた際に N 枚学習 → 達成後は **M 分間**（可変）連続利用 OK（スキップ時も短時間の猶予あり）。
+  3. **放置リマインダー通知**: 最後に学習してから **X 分** 放置すると通知を表示し、タップで対象デッキのオーバーレイ学習を起動。
 
 ---
 

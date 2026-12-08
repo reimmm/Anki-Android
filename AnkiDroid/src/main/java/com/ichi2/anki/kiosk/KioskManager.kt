@@ -447,6 +447,7 @@ object KioskManager {
 
     fun onBootOrPackageReplaced(context: Context) {
         KioskSelfUpdater.cleanupCache(context)
+        StudyNudgeManager.onBootOrPackageReplaced(context)
         syncSystemPolicies(context)
         if (!isKioskLocked(context)) return
         if (isBreakActive(context)) {

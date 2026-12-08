@@ -84,6 +84,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!--
@@ -786,6 +790,19 @@
         <receiver
             android:name="com.ichi2.anki.kiosk.KioskSelfUpdateReceiver"
             android:exported="false"
+            />
+        <receiver
+            android:name="com.ichi2.anki.kiosk.StudyNudgeReminderReceiver"
+            android:exported="false"
+            />
+        <activity
+            android:name="com.ichi2.anki.kiosk.StudyNudgeOverlayActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.ichi2.anki.autoadvance.nudge"
+            android:theme="@style/Theme.AnkiDroid.StudyNudgeOverlay"
+            android:configChanges="orientation|screenSize|keyboardHidden"
             />
         <activity
             android:name="com.ichi2.anki.kiosk.KioskControllerUnlockActivity"

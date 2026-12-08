@@ -60,6 +60,7 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var unlockQrBtn: MaterialButton
     private lateinit var openAccessibilityBtn: MaterialButton
     private lateinit var controllerUnlockBtn: MaterialButton
+    private lateinit var studyNudgeSettingsBtn: MaterialButton
     private lateinit var updateGithubBtn: MaterialButton
     private lateinit var updateLocalApkBtn: MaterialButton
 
@@ -213,6 +214,14 @@ class KioskStatusDialogFragment : DialogFragment() {
                 }
             }
 
+        studyNudgeSettingsBtn =
+            addActionButton().apply {
+                text = getString(R.string.study_nudge_open_settings)
+                setOnClickListener {
+                    StudyNudgeSettingsDialogFragment.show(parentFragmentManager)
+                }
+            }
+
         updateGithubBtn =
             addActionButton().apply {
                 text = getString(R.string.kiosk_action_update_github)
@@ -360,6 +369,7 @@ class KioskStatusDialogFragment : DialogFragment() {
                         R.string.kiosk_action_register_controller_key
                     },
                 )
+            studyNudgeSettingsBtn.visibility = View.VISIBLE
             updateGithubBtn.visibility = View.VISIBLE
             updateLocalApkBtn.visibility = View.VISIBLE
         } else {
@@ -368,6 +378,7 @@ class KioskStatusDialogFragment : DialogFragment() {
             unlockQrBtn.visibility = View.VISIBLE
             openAccessibilityBtn.visibility = View.GONE
             controllerUnlockBtn.visibility = View.GONE
+            studyNudgeSettingsBtn.visibility = View.GONE
             updateGithubBtn.visibility = View.GONE
             updateLocalApkBtn.visibility = View.GONE
             if (snap.isBreakActive) {
