@@ -7,23 +7,24 @@
 
 ## ダウンロード
 
-- **GitHub Releases（推奨）**: [`v2.25.3-aa.10`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.10)
+- **GitHub Releases（推奨）**: [`v2.25.3-aa.11`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.11)
 - **このブランチの最新 APK**: [`AnkiDroid-AA-arm64-v8a.apk`](./AnkiDroid-AA-arm64-v8a.apk)
 
 | 項目 | 値 |
 | :--- | :--- |
 | ファイル名 | `AnkiDroid-AA-arm64-v8a.apk` |
 | アプリ名 / パッケージ名 | `AnkiDroid AA` / `com.ichi2.anki.autoadvance`（公式版と共存可） |
-| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.10` / `versionCode = 322503310`） |
-| ソースコミット | [`a78ff7a21c`](https://github.com/reimmm/Anki-Android/commit/a78ff7a21c)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
+| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.11` / `versionCode = 322503311`） |
+| ソースコミット | [`b1d625f4e3`](https://github.com/reimmm/Anki-Android/commit/b1d625f4e3)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
 | 対応 ABI / SDK | `arm64-v8a`（Android 7.0 `minSdk 24` 〜 Android 16 `targetSdk 36`） |
-| サイズ | `41,996,464 bytes`（約 40.0 MB） |
-| SHA-256 | `36d33d5b3a13b0760cf3a9d40a05e644ca2f5a04a41bd6c619565433129276a5` |
+| サイズ | `41,996,472 bytes`（約 40.1 MB） |
+| SHA-256 | `c299500c4e8445c51364474e1c627acc61f51c844145974ef91faeac157fd58d` |
 
 ---
 
 ## 主な追加機能・修正ハイライト
 
+0. **aa.11 監査修正（ステルス学習・アシスタント安定化）**: ロック画面からのアシスタント起動（`onLaunchVoiceAssistFromKeyguard`）、`onPrepareShow` での UI 無効化（API 26+）、`RecognitionService` の `DEFAULT` カテゴリ追加、透過 `StealthAssistActivity` 起動時の学習中判定修正と旧学習画面での pause 中 AA 切替遅延、持ち上げロック時の画面フラッシュ解消、設定変更の即時反映・オーバーレイ破棄、`VOLUME_CHANGED_ACTION` 音量上限監視、手動メディア再生の `MediaSession` 同期、BT 未接続時の再再生ガード、旧学習画面 `buryCard()` デッドマン競合修正。
 0. **aa.10 ステルス学習 & デジタルアシスタント**: 3段階 Auto Advance（デッドマン→通常→OFF）＋無応答自動 Undo、左右ステレオ耳サイン（片耳固定可）、デジタルアシスタント起動、オープンイヤー安全ガード、メガネ取り外し停止専用 MediaSession、OLED ブラックアウト＋本体音量キー割当、伏せ置きステルス＆擬装スクリーン（時計／電卓）。
 
 1. **Kiosk モード（任意 QR ロック／解除 & 学習カード数に応じた自由時間）**
