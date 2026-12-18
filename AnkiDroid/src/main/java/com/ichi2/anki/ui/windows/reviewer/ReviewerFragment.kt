@@ -163,6 +163,7 @@ class ReviewerFragment :
 
     override fun onStart() {
         super.onStart()
+        StealthStudyManager.onReviewerStarted()
         shakeDetector?.start()
         if (!isAutoAdvanceReceiverRegistered) {
             val filter =
@@ -179,6 +180,7 @@ class ReviewerFragment :
     }
 
     override fun onStop() {
+        StealthStudyManager.onReviewerStopped()
         if (isAutoAdvanceReceiverRegistered) {
             requireContext().unregisterReceiverSilently(autoAdvanceToggleReceiver)
             isAutoAdvanceReceiverRegistered = false
@@ -296,7 +298,9 @@ class ReviewerFragment :
                 host =
                     object : StealthSessionController.Host {
                         override fun isStudyingActive(): Boolean =
-                            viewModel.isAutoAdvanceEnabledFlow.value || viewModel.cardMediaPlayer.isPlaying
+                            viewModel.isAutoAdvanceEnabledFlow.value ||
+                                viewModel.isMediaPlayingFlow.value ||
+                                viewModel.cardMediaPlayer.isPlaying
 
                         override fun isShowingAnswer(): Boolean = viewModel.showingAnswer.value
 
@@ -334,6 +338,9 @@ class ReviewerFragment :
             stealthController?.syncPlaybackState()
         }
         viewModel.isAutoAdvanceEnabledFlow.collectIn(lifecycleScope) {
+            stealthController?.syncPlaybackState()
+        }
+        viewModel.isMediaPlayingFlow.collectIn(lifecycleScope) {
             stealthController?.syncPlaybackState()
         }
         viewModel.cardSideEarSignFlow.collectIn(lifecycleScope) { isAnswer ->
@@ -518,9 +525,11 @@ class ReviewerFragment :
             return true
         }
         if (item.itemId == R.id.action_stealth_study) {
-            StealthStudySettingsDialogFragment.show(parentFragmentManager) { mode ->
-                stealthController?.setScreenMode(mode)
-            }
+            StealthStudySettingsDialogFragment.show(
+                fragmentManager = parentFragmentManager,
+                onSettingsChanged = { stealthController?.refreshSettings() },
+                onQuickModeSelected = { mode -> stealthController?.setScreenMode(mode) },
+            )
             return true
         }
         val action = ViewerAction.fromId(item.itemId)

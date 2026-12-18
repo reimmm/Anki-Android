@@ -279,6 +279,7 @@ HUAWEI Eyewear（オープンイヤー型イヤホン＋つるスワイプ/長�
 | `621910814d` | 2026-12-01 | `chore(build): bump versionCode to 22503307 (arm64-v8a: 322503307) and versionName to 2.25.3-aa.7` |
 | `7fd793680f` | 2026-12-04 | `feat(kiosk): add self-updater, biometric-friendly lock, and controller unlock` |
 | `7eca731b6e` | 2026-12-08 | `feat(kiosk): add gentle overlay study nudges and idle reminder notifications` |
+| `a78ff7a21c` | 2026-12-18 | `feat: stealth study & digital assistant (aa.10)` |
 
 ### 6.2 GitHub Releases
 
@@ -293,6 +294,7 @@ HUAWEI Eyewear（オープンイヤー型イヤホン＋つるスワイプ/長�
 | [`v2.25.3-aa.7`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.7) | `621910814d` | `versionCode` 引き上げ（`322503307`）・`versionName` 明示化（`2.25.3-aa.7`） |
 | [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8) | `7fd793680f` | 指紋対応画面ロック（Accessibility）・特定コントローラーによるロック解除＆最後のデッキ自動起動・GitHub/ローカル APK 自己アップデート追加 |
 | [`v2.25.3-aa.9`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.9) | `7eca731b6e` | 学習ナッジ（スマホ解除時／アプリ起動時オーバーレイ学習 & 放置リマインダー通知）追加 |
-| [`v2.25.3-aa.10`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.10) | 最新 | ステルス学習＆デジタルアシスタント統合（3段階デッドマン AA+自動Undo、左右ステレオ/片耳耳サイン、Eyewear アシスタント起動、BT限定/音量キャップ、取り外し停止専用 MediaSession、OLED ブラックアウト+本体音量+/-操作、伏せ置き即ロック+Boss-Key 時計/電卓画面）追加 |
+| [`v2.25.3-aa.10`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.10) | `a78ff7a21c` | ステルス学習＆デジタルアシスタント統合（3段階デッドマン AA+自動Undo、左右ステレオ/片耳耳サイン、Eyewear アシスタント起動、BT限定/音量キャップ、取り外し停止専用 MediaSession、OLED ブラックアウト+本体音量+/-操作、伏せ置き即ロック+Boss-Key 時計/電卓画面）追加 |
+| [`v2.25.3-aa.11`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.11) | 最新 | aa.10 監査修正：ロック画面からのアシスタント起動（`onLaunchVoiceAssistFromKeyguard`）・`onPrepareShow` での UI 無効化・`RecognitionService` の `DEFAULT` カテゴリ・透過 `StealthAssistActivity` 経由の学習中判定＆旧学習画面の pause 中 AA 切替遅延・持ち上げロック時の画面フラッシュ解消・設定の即時反映・オーバーレイ破棄・`VOLUME_CHANGED_ACTION` 音量上限監視・手動メディア再生の `MediaSession` 同期・BT 未接続時の再再生ガード・旧学習画面 `buryCard()` デッドマン競合修正 |
 
 Assisted-by: Antigravity

@@ -22,18 +22,25 @@ class StealthVoiceInteractionSessionService : VoiceInteractionSessionService() {
     private class StealthVoiceInteractionSession(
         context: Context,
     ) : VoiceInteractionSession(context) {
+        override fun onPrepareShow(
+            args: Bundle?,
+            showFlags: Int,
+        ) {
+            super.onPrepareShow(args, showFlags)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setUiEnabled(false)
+            }
+        }
+
         override fun onShow(
             args: Bundle?,
             showFlags: Int,
         ) {
             super.onShow(args, showFlags)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                setUiEnabled(false)
-            }
             StealthStudyManager.stopBluetoothScoIfNeeded(context)
             Timber.i("Digital assistant session triggered (flags=%d)", showFlags)
 
-            if (StealthStudyManager.isReviewerInForeground()) {
+            if (StealthStudyManager.isReviewerVisible()) {
                 runCatching {
                     context.sendBroadcast(
                         Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE).setPackage(context.packageName),

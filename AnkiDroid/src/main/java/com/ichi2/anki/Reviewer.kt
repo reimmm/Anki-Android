@@ -67,6 +67,7 @@ import androidx.core.view.isGone
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import anki.frontend.SetSchedulingStatesRequest
 import anki.scheduler.CardAnswer.Rating
@@ -252,6 +253,7 @@ open class Reviewer :
     private var pendingAutoAdvanceCardAction: Boolean = false
     private var consecutiveAutoAnsweredCount: Int = 0
 
+    private var pendingAutoAdvanceToggleFromBroadcast: Boolean = false
     private var isAutoAdvanceReceiverRegistered = false
     private val autoAdvanceToggleReceiver =
         object : BroadcastReceiver() {
@@ -260,7 +262,11 @@ open class Reviewer :
                 intent: Intent,
             ) {
                 if (intent.action == IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE && colIsOpenUnsafe() && !isFinishing) {
-                    toggleAutoAdvance()
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        toggleAutoAdvance()
+                    } else {
+                        pendingAutoAdvanceToggleFromBroadcast = true
+                    }
                 }
             }
         }
@@ -273,6 +279,7 @@ open class Reviewer :
 
     override fun onStart() {
         super.onStart()
+        StealthStudyManager.onReviewerStarted()
         if (!isAutoAdvanceReceiverRegistered) {
             val filter =
                 IntentFilter(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE).apply {
@@ -288,6 +295,8 @@ open class Reviewer :
     }
 
     override fun onStop() {
+        StealthStudyManager.onReviewerStopped()
+        pendingAutoAdvanceToggleFromBroadcast = false
         if (isAutoAdvanceReceiverRegistered) {
             unregisterReceiverSilently(autoAdvanceToggleReceiver)
             isAutoAdvanceReceiverRegistered = false
@@ -375,12 +384,19 @@ open class Reviewer :
         }
         super.onResume()
         stealthController?.onResume()
+        if (pendingAutoAdvanceToggleFromBroadcast) {
+            pendingAutoAdvanceToggleFromBroadcast = false
+            if (colIsOpenUnsafe() && !isFinishing) {
+                toggleAutoAdvance()
+            }
+        }
         if (typeAnswer?.autoFocusEditText() == true) {
             answerField?.focusWithKeyboard()
         }
     }
 
     override fun onDestroy() {
+        setCardMediaPlaybackStateListener(null)
         stealthController?.onDestroy()
         stealthController = null
         soundFeedback?.release()
@@ -388,15 +404,17 @@ open class Reviewer :
         super.onDestroy()
     }
 
+    override fun isStealthOverlayShowing(): Boolean = stealthController?.isOverlayShowing() == true
+
     override fun onManualReviewInteraction() {
         consecutiveAutoAnsweredCount = 0
         pendingAutoAdvanceCardAction = false
     }
 
-    override suspend fun onAfterBuryCard() {
+    override suspend fun onAfterBuryCard(): Boolean {
         val fromAuto = pendingAutoAdvanceCardAction
         pendingAutoAdvanceCardAction = false
-        handleLegacyDeadManAfterAutoAction(fromAuto, needsRedraw = true)
+        return handleLegacyDeadManAfterAutoAction(fromAuto, needsRedraw = true)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -834,6 +852,11 @@ open class Reviewer :
 
     override fun onCollectionLoaded(col: Collection) {
         super.onCollectionLoaded(col)
+        setCardMediaPlaybackStateListener {
+            runOnUiThread {
+                stealthController?.syncPlaybackState()
+            }
+        }
         if (Intent.ACTION_VIEW == intent.action) {
             Timber.d("onCreate() :: received Intent with action = %s", intent.action)
             selectDeckFromExtra()
@@ -1019,9 +1042,11 @@ open class Reviewer :
             R.id.user_action_9 -> userAction(9)
             R.id.action_kiosk_mode -> KioskStatusDialogFragment.show(supportFragmentManager)
             R.id.action_stealth_study ->
-                StealthStudySettingsDialogFragment.show(supportFragmentManager) { mode ->
-                    stealthController?.setScreenMode(mode)
-                }
+                StealthStudySettingsDialogFragment.show(
+                    fragmentManager = supportFragmentManager,
+                    onSettingsChanged = { stealthController?.refreshSettings() },
+                    onQuickModeSelected = { mode -> stealthController?.setScreenMode(mode) },
+                )
             else -> {
                 return super.onOptionsItemSelected(item)
             }

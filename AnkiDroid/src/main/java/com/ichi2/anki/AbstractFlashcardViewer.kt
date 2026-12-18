@@ -310,9 +310,17 @@ abstract class AbstractFlashcardViewer :
 
     protected fun isCardMediaPlaying(): Boolean = ::cardMediaPlayer.isInitialized && cardMediaPlayer.isPlaying
 
+    protected fun setCardMediaPlaybackStateListener(listener: ((Boolean) -> Unit)?) {
+        if (::cardMediaPlayer.isInitialized) {
+            cardMediaPlayer.setOnPlaybackStateChangedListener(listener)
+        }
+    }
+
+    protected open fun isStealthOverlayShowing(): Boolean = false
+
     protected open fun onManualReviewInteraction() {}
 
-    protected open suspend fun onAfterBuryCard() {}
+    protected open suspend fun onAfterBuryCard(): Boolean = false
 
     // ----------------------------------------------------------------------------
     // LISTENERS
@@ -1688,12 +1696,17 @@ abstract class AbstractFlashcardViewer :
         launchCatchingTask {
             stopCardMediaPlayer()
             withProgress {
-                undoableOp {
+                undoableOp(handler = this@AbstractFlashcardViewer) {
                     sched.buryCards(listOf(currentCard!!.id))
                 }
             }
-            showSnackbar(R.string.card_buried, Reviewer.ACTION_SNACKBAR_TIME)
-            onAfterBuryCard()
+            if (!isStealthOverlayShowing()) {
+                showSnackbar(R.string.card_buried, Reviewer.ACTION_SNACKBAR_TIME)
+            }
+            val handledRedraw = onAfterBuryCard()
+            if (!handledRedraw) {
+                updateCardAndRedraw()
+            }
         }
         return true
     }

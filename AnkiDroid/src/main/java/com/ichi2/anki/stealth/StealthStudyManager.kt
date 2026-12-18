@@ -116,6 +116,7 @@ object StealthStudyManager {
         val bossKeyStyle: BossKeyStyle = BossKeyStyle.CLOCK,
     )
 
+    private val startedReviewerCount = AtomicInteger(0)
     private val foregroundReviewerCount = AtomicInteger(0)
 
     @VisibleForTesting
@@ -294,6 +295,14 @@ object StealthStudyManager {
         return false
     }
 
+    fun onReviewerStarted() {
+        startedReviewerCount.incrementAndGet()
+    }
+
+    fun onReviewerStopped() {
+        startedReviewerCount.updateAndGet { count -> (count - 1).coerceAtLeast(0) }
+    }
+
     fun onReviewerResumed() {
         foregroundReviewerCount.incrementAndGet()
     }
@@ -304,9 +313,12 @@ object StealthStudyManager {
 
     fun isReviewerInForeground(): Boolean = foregroundReviewerCount.get() > 0
 
+    fun isReviewerVisible(): Boolean = startedReviewerCount.get() > 0 || foregroundReviewerCount.get() > 0
+
     @VisibleForTesting
     internal fun resetForTesting(context: Context? = null) {
         externalAudioConnectedOverrideForTesting = null
+        startedReviewerCount.set(0)
         foregroundReviewerCount.set(0)
         context?.let { prefs(it).edit { clear() } }
     }

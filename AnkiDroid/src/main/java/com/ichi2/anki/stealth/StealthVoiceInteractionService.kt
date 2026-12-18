@@ -2,6 +2,7 @@
 
 package com.ichi2.anki.stealth
 
+import android.os.Bundle
 import android.service.voice.VoiceInteractionService
 import timber.log.Timber
 
@@ -14,5 +15,24 @@ class StealthVoiceInteractionService : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
         Timber.d("StealthVoiceInteractionService ready")
+    }
+
+    override fun onLaunchVoiceAssistFromKeyguard() {
+        super.onLaunchVoiceAssistFromKeyguard()
+        StealthStudyManager.stopBluetoothScoIfNeeded(this)
+        val launched =
+            runCatching {
+                showSession(Bundle(), 0)
+                true
+            }.onFailure { e ->
+                Timber.w(e, "showSession failed from keyguard; falling back to StealthAssistActivity")
+            }.getOrDefault(false)
+        if (!launched) {
+            runCatching {
+                startActivity(StealthAssistActivity.createLaunchIntent(this))
+            }.onFailure { e ->
+                Timber.w(e, "Fallback StealthAssistActivity launch failed from keyguard")
+            }
+        }
     }
 }

@@ -7,9 +7,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
+import com.ichi2.anki.R
 import com.ichi2.anki.RobolectricTest
+import com.ichi2.anki.cardviewer.CardMediaPlayer
+import com.ichi2.anki.cardviewer.SoundTagPlayer
 import com.ichi2.anki.libanki.DeckConfig
+import com.ichi2.anki.libanki.SoundOrVideoTag
+import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.preferences.reviewer.ViewerAction
+import com.ichi2.anki.reviewer.CardSide
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
 import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
 import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
@@ -21,6 +27,9 @@ import com.ichi2.anki.stealth.StealthStudyManager.VolumeDownLongAction
 import com.ichi2.anki.stealth.StealthVolumeKeyHandler.VolumeCommand
 import com.ichi2.anki.ui.windows.reviewer.ReviewerViewModel
 import com.ichi2.anki.ui.windows.reviewer.autoadvance.AnswerAction
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -314,6 +323,90 @@ class StealthStudyTest : RobolectricTest() {
                 expectNoEvents()
                 assertEquals(AutoAdvanceMode.NORMAL, viewModel.autoAdvanceModeFlow.value)
                 assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+            }
+        }
+
+    @Test
+    fun `reviewer remains visible across pause until stopped`() {
+        assertFalse(StealthStudyManager.isReviewerInForeground())
+        assertFalse(StealthStudyManager.isReviewerVisible())
+
+        StealthStudyManager.onReviewerStarted()
+        StealthStudyManager.onReviewerResumed()
+        assertTrue(StealthStudyManager.isReviewerInForeground())
+        assertTrue(StealthStudyManager.isReviewerVisible())
+
+        // Translucent StealthAssistActivity pauses the reviewer without stopping it
+        StealthStudyManager.onReviewerPaused()
+        assertFalse(StealthStudyManager.isReviewerInForeground())
+        assertTrue(StealthStudyManager.isReviewerVisible())
+
+        StealthStudyManager.onReviewerStopped()
+        assertFalse(StealthStudyManager.isReviewerInForeground())
+        assertFalse(StealthStudyManager.isReviewerVisible())
+    }
+
+    @Test
+    fun `card media player reports playback state changes on play and stop`() =
+        runTest {
+            addBasicNote("[sound:front.mp3]", "back").firstCard().also { card ->
+                val playbackStarted = CompletableDeferred<Unit>()
+                val playbackGate = CompletableDeferred<Unit>()
+                val tagPlayer =
+                    mockk<SoundTagPlayer> {
+                        coEvery { play(SoundOrVideoTag("front.mp3"), any()) } coAnswers {
+                            playbackStarted.complete(Unit)
+                            playbackGate.await()
+                        }
+                        coEvery { release() } returns Unit
+                    }
+                val states = mutableListOf<Boolean>()
+                val player =
+                    CardMediaPlayer(
+                        soundTagPlayer = tagPlayer,
+                        ttsPlayer = CompletableDeferred(mockk<TtsPlayer>(relaxed = true)),
+                        mediaErrorListener = mockk(relaxed = true),
+                    )
+                player.setOnPlaybackStateChangedListener { states.add(it) }
+                try {
+                    player.loadCardAvTags(card)
+                    states.clear()
+
+                    player.playAllForSide(CardSide.QUESTION)
+                    playbackStarted.await()
+                    assertTrue(states.contains(true))
+
+                    playbackGate.complete(Unit)
+                    player.playAvTagsJob?.join()
+                    assertEquals(false, states.lastOrNull())
+
+                    states.clear()
+                    player.stop()
+                    assertEquals(listOf(false), states)
+                } finally {
+                    player.setOnPlaybackStateChangedListener(null)
+                    player.close()
+                }
+            }
+        }
+
+    @Test
+    fun `replay media emits blocked feedback when bluetooth audio is required but disconnected`() =
+        runTest {
+            addBasicNote("[sound:front.mp3]", "back")
+            StealthStudyManager.saveSettings(targetContext, StealthSettings(btAudioOnlyEnabled = true))
+            StealthStudyManager.externalAudioConnectedOverrideForTesting = false
+
+            val viewModel = ReviewerViewModel(SavedStateHandle()).also { viewModelStore.put("reviewer", it) }
+            viewModel.onPageFinished(false)
+            viewModel.awaitPageFinishedForTesting()
+            runCurrent()
+
+            viewModel.actionFeedbackFlow.test {
+                viewModel.executeAction(ViewerAction.PLAY_MEDIA)
+                viewModel.awaitActionsForTesting()
+                runCurrent()
+                assertEquals(targetContext.getString(R.string.stealth_bt_blocked_snackbar), awaitItem())
             }
         }
 }

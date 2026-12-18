@@ -63,9 +63,11 @@ class StealthSessionController(
     private var noisyReceiverRegistered = false
     private var audioCallbackRegistered = false
     private var volumeObserverRegistered = false
+    private var volumeReceiverRegistered = false
+    private var overlayView: StealthOverlayView? = null
 
-    private val overlayView: StealthOverlayView by lazy {
-        StealthOverlayView(activity) {
+    private fun getOrCreateOverlayView(): StealthOverlayView =
+        overlayView ?: StealthOverlayView(activity) {
             setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
         }.also { overlay ->
             val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -76,8 +78,8 @@ class StealthSessionController(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ),
             )
+            overlayView = overlay
         }
-    }
 
     private val volumeKeyHandler =
         StealthVolumeKeyHandler(activity) { command ->
@@ -108,9 +110,11 @@ class StealthSessionController(
                         StealthStudyManager.getSettings(activity).faceDownStealthEnabled &&
                         currentScreenMode == StealthStudyManager.StealthScreenMode.BLACKOUT_FACE_DOWN
                     ) {
-                        setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
                         host.onFaceDownLiftLockTriggered()
-                        KioskManager.lockDeviceScreen(activity)
+                        val locked = KioskManager.lockDeviceScreen(activity)
+                        if (!locked) {
+                            setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
+                        }
                     }
                 },
             )
@@ -127,6 +131,18 @@ class StealthSessionController(
                 if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                     Timber.i("ACTION_AUDIO_BECOMING_NOISY -> stopping study immediately")
                     host.onStopStudyFromStealthEvent(fromDisconnect = true)
+                }
+            }
+        }
+
+    private val volumeChangedReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent?,
+            ) {
+                if (intent?.action == ACTION_VOLUME_CHANGED) {
+                    StealthStudyManager.enforceVolumeCapIfNeeded(activity)
                 }
             }
         }
@@ -191,7 +207,7 @@ class StealthSessionController(
 
         when (mode) {
             StealthStudyManager.StealthScreenMode.NONE -> {
-                overlayView.hide()
+                overlayView?.hide()
                 val attrs = window.attributes
                 attrs.screenBrightness = savedScreenBrightness
                 window.attributes = attrs
@@ -204,7 +220,7 @@ class StealthSessionController(
             StealthStudyManager.StealthScreenMode.BLACKOUT_MANUAL,
             StealthStudyManager.StealthScreenMode.BLACKOUT_FACE_DOWN,
             -> {
-                overlayView.showMode(mode, settings.bossKeyStyle)
+                getOrCreateOverlayView().showMode(mode, settings.bossKeyStyle)
                 val attrs = window.attributes
                 attrs.screenBrightness = 0.01f
                 window.attributes = attrs
@@ -215,7 +231,7 @@ class StealthSessionController(
                 }
             }
             StealthStudyManager.StealthScreenMode.BOSS_KEY -> {
-                overlayView.showMode(mode, settings.bossKeyStyle)
+                getOrCreateOverlayView().showMode(mode, settings.bossKeyStyle)
                 val attrs = window.attributes
                 attrs.screenBrightness = savedScreenBrightness
                 window.attributes = attrs
@@ -244,6 +260,20 @@ class StealthSessionController(
         mediaSessionController.updatePlaybackActive(host.isStudyingActive())
     }
 
+    fun refreshSettings() {
+        StealthStudyManager.enforceVolumeCapIfNeeded(activity)
+        if (!isResumed) return
+        if (StealthStudyManager.getSettings(activity).faceDownStealthEnabled) {
+            faceDownMonitor?.start()
+        } else {
+            faceDownMonitor?.stop()
+            if (currentScreenMode == StealthStudyManager.StealthScreenMode.BLACKOUT_FACE_DOWN) {
+                setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
+            }
+        }
+        syncPlaybackState()
+    }
+
     fun onResume() {
         isResumed = true
         StealthStudyManager.onReviewerResumed()
@@ -258,6 +288,18 @@ class StealthSessionController(
                     ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
                 noisyReceiverRegistered = true
+            }
+        }
+
+        if (!volumeReceiverRegistered) {
+            runCatching {
+                ContextCompat.registerReceiver(
+                    activity,
+                    volumeChangedReceiver,
+                    IntentFilter(ACTION_VOLUME_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                volumeReceiverRegistered = true
             }
         }
 
@@ -309,6 +351,10 @@ class StealthSessionController(
             runCatching { activity.unregisterReceiver(becomingNoisyReceiver) }
             noisyReceiverRegistered = false
         }
+        if (volumeReceiverRegistered) {
+            runCatching { activity.unregisterReceiver(volumeChangedReceiver) }
+            volumeReceiverRegistered = false
+        }
         val am = audioManager
         if (audioCallbackRegistered && am != null) {
             runCatching { am.unregisterAudioDeviceCallback(audioDeviceCallback) }
@@ -327,5 +373,11 @@ class StealthSessionController(
         if (currentScreenMode != StealthStudyManager.StealthScreenMode.NONE) {
             setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
         }
+        (overlayView?.parent as? ViewGroup)?.removeView(overlayView)
+        overlayView = null
+    }
+
+    companion object {
+        private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
     }
 }

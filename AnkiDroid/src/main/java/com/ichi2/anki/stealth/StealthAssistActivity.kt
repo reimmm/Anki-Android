@@ -40,7 +40,7 @@ class StealthAssistActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         StealthStudyManager.stopBluetoothScoIfNeeded(this)
 
-        if (StealthStudyManager.isReviewerInForeground()) {
+        if (StealthStudyManager.isReviewerVisible()) {
             runCatching {
                 sendBroadcast(
                     Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE).setPackage(packageName),

@@ -35,6 +35,7 @@ import com.ichi2.anki.stealth.StealthStudyManager.VolumeDownLongAction
  */
 class StealthStudySettingsDialogFragment : DialogFragment() {
     var onQuickModeSelected: ((StealthScreenMode) -> Unit)? = null
+    var onSettingsChanged: (() -> Unit)? = null
 
     private lateinit var deadManSwitch: MaterialSwitch
     private lateinit var deadManLimitInput: EditText
@@ -401,6 +402,7 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
         val built = buildSettingsOrNull() ?: return
         StealthStudyManager.saveSettings(ctx, built)
         StealthStudyManager.enforceVolumeCapIfNeeded(ctx)
+        onSettingsChanged?.invoke()
     }
 
     private fun saveWithValidation(ctx: Context): Boolean {
@@ -411,6 +413,7 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
         }
         StealthStudyManager.saveSettings(ctx, built)
         StealthStudyManager.enforceVolumeCapIfNeeded(ctx)
+        onSettingsChanged?.invoke()
         showThemedToast(ctx, R.string.stealth_settings_saved_toast, false)
         return true
     }
@@ -420,16 +423,19 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
 
         fun show(
             fragmentManager: FragmentManager,
+            onSettingsChanged: (() -> Unit)? = null,
             onQuickModeSelected: ((StealthScreenMode) -> Unit)? = null,
         ) {
             if (fragmentManager.isStateSaved) return
             val existing = fragmentManager.findFragmentByTag(TAG) as? StealthStudySettingsDialogFragment
             if (existing != null) {
+                existing.onSettingsChanged = onSettingsChanged
                 existing.onQuickModeSelected = onQuickModeSelected
                 return
             }
             StealthStudySettingsDialogFragment()
                 .apply {
+                    this.onSettingsChanged = onSettingsChanged
                     this.onQuickModeSelected = onQuickModeSelected
                 }.show(fragmentManager, TAG)
         }

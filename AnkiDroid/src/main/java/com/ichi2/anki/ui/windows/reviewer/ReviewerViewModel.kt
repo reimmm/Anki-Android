@@ -156,6 +156,7 @@ class ReviewerViewModel(
 
     val autoAdvanceModeFlow = MutableStateFlow(AutoAdvanceMode.OFF)
     val isAutoAdvanceEnabledFlow = MutableStateFlow(autoAdvance.isEnabled)
+    val isMediaPlayingFlow = MutableStateFlow(false)
     val autoAdvanceFeedbackFlow = MutableSharedFlow<Boolean>()
     val autoAdvanceModeFeedbackFlow = MutableSharedFlow<AutoAdvanceMode>()
     val answerButtonsNextTimeFlow: MutableStateFlow<AnswerButtonsNextTime?> = MutableStateFlow(null)
@@ -185,11 +186,15 @@ class ReviewerViewModel(
                 autoAdvance.onShowQuestion()
             }
         }
+        cardMediaPlayer.setOnPlaybackStateChangedListener { isPlaying ->
+            isMediaPlayingFlow.value = isPlaying
+        }
     }
 
     @VisibleForTesting
     internal fun setCardMediaPlayerForTesting(player: CardMediaPlayer) {
         cardMediaPlayer.setOnMediaGroupCompletedListener(null)
+        cardMediaPlayer.setOnPlaybackStateChangedListener(null)
         cardMediaPlayer.close()
         cardMediaPlayer = player
         addCloseable(player)
@@ -860,6 +865,10 @@ class ReviewerViewModel(
         cardMediaPlayer.stop()
         autoAdvance.cancelQuestionAndAnswerActionJobs()
         if (!cardMediaPlayer.isEnabled) return
+        if (StealthStudyManager.shouldBlockSpeakerAudio(appContext)) {
+            actionFeedbackFlow.emit(appContext.getString(R.string.stealth_bt_blocked_snackbar))
+            return
+        }
         waitingForReplayCompletion.set(true)
         play()
     }

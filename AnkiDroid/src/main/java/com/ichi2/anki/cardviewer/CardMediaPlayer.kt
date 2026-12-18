@@ -115,9 +115,14 @@ class CardMediaPlayer : Closeable {
     val isPlaying get() = playAvTagsJob?.isActive == true
 
     private var onMediaGroupCompleted: (suspend () -> Unit)? = null
+    private var onPlaybackStateChanged: ((Boolean) -> Unit)? = null
 
     fun setOnMediaGroupCompletedListener(listener: (suspend () -> Unit)?) {
         onMediaGroupCompleted = listener
+    }
+
+    fun setOnPlaybackStateChangedListener(listener: ((Boolean) -> Unit)?) {
+        onPlaybackStateChanged = listener
     }
 
     suspend fun loadCardAvTags(card: Card) {
@@ -175,9 +180,14 @@ class CardMediaPlayer : Closeable {
             playbackMutex.withLock {
                 playAvTagsJob?.cancelAndJoin()
                 scope.launch {
-                    Timber.i("playing sounds for %s", cardSide)
-                    playAllAvTagsInternal(cardSide, isAutomaticPlayback = true)
-                    playAvTagsJob = null
+                    onPlaybackStateChanged?.invoke(true)
+                    try {
+                        Timber.i("playing sounds for %s", cardSide)
+                        playAllAvTagsInternal(cardSide, isAutomaticPlayback = true)
+                    } finally {
+                        playAvTagsJob = null
+                        onPlaybackStateChanged?.invoke(false)
+                    }
                 }
             }
     }
@@ -208,20 +218,25 @@ class CardMediaPlayer : Closeable {
                 Timber.i("playing one AV Tag")
 
                 scope.launch {
+                    onPlaybackStateChanged?.invoke(true)
                     try {
-                        play(tag)
-                    } catch (e: MediaException) {
-                        when (e.continuationBehavior) {
-                            RETRY_MEDIA -> retry()
-                            CONTINUE_MEDIA, STOP_MEDIA -> { }
+                        try {
+                            play(tag)
+                        } catch (e: MediaException) {
+                            when (e.continuationBehavior) {
+                                RETRY_MEDIA -> retry()
+                                CONTINUE_MEDIA, STOP_MEDIA -> { }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Exception playing AV Tag")
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "Exception playing AV Tag")
+                        Timber.v("completed playing one AV Tag")
+                    } finally {
+                        playAvTagsJob = null
+                        onPlaybackStateChanged?.invoke(false)
                     }
-                    Timber.v("completed playing one AV Tag")
-                    playAvTagsJob = null
                 }
             }
     }
@@ -230,6 +245,7 @@ class CardMediaPlayer : Closeable {
         if (isPlaying) Timber.i("stopping playing all AV tags")
         playAvTagsJob?.cancelAndJoin()
         playAvTagsJob = null
+        onPlaybackStateChanged?.invoke(false)
     }
 
     override fun close() {
