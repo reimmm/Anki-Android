@@ -7,22 +7,24 @@
 
 ## ダウンロード
 
-- **GitHub Releases（推奨）**: [`v2.25.3-aa.9`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.9)
+- **GitHub Releases（推奨）**: [`v2.25.3-aa.10`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.10)
 - **このブランチの最新 APK**: [`AnkiDroid-AA-arm64-v8a.apk`](./AnkiDroid-AA-arm64-v8a.apk)
 
 | 項目 | 値 |
 | :--- | :--- |
 | ファイル名 | `AnkiDroid-AA-arm64-v8a.apk` |
 | アプリ名 / パッケージ名 | `AnkiDroid AA` / `com.ichi2.anki.autoadvance`（公式版と共存可） |
-| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.9` / `versionCode = 322503309`） |
-| ソースコミット | [`7eca731b6e`](https://github.com/reimmm/Anki-Android/commit/7eca731b6e)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
+| ベース / バージョン | `v2.25.3`（`versionName = 2.25.3-aa.10` / `versionCode = 322503310`） |
+| ソースコミット | [`a78ff7a21c`](https://github.com/reimmm/Anki-Android/commit/a78ff7a21c)（[`stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/tree/stable/v2.25.3-auto-advance)） |
 | 対応 ABI / SDK | `arm64-v8a`（Android 7.0 `minSdk 24` 〜 Android 16 `targetSdk 36`） |
-| サイズ | `41,871,956 bytes`（約 39.9 MB） |
-| SHA-256 | `88b78e8bb1547446dc6be9c03c232e28c3bb507fb01c4b2c130c39564f38beff` |
+| サイズ | `41,996,464 bytes`（約 40.0 MB） |
+| SHA-256 | `36d33d5b3a13b0760cf3a9d40a05e644ca2f5a04a41bd6c619565433129276a5` |
 
 ---
 
 ## 主な追加機能・修正ハイライト
+
+0. **aa.10 ステルス学習 & デジタルアシスタント**: 3段階 Auto Advance（デッドマン→通常→OFF）＋無応答自動 Undo、左右ステレオ耳サイン（片耳固定可）、デジタルアシスタント起動、オープンイヤー安全ガード、メガネ取り外し停止専用 MediaSession、OLED ブラックアウト＋本体音量キー割当、伏せ置きステルス＆擬装スクリーン（時計／電卓）。
 
 1. **Kiosk モード（任意 QR ロック／解除 & 学習カード数に応じた自由時間）**
    - ADB の Device Owner 権限を用いて端末で AnkiDroid AA のみを起動する専用 Kiosk モードを搭載（音量ボタン・電源ボタンはロック中もそのまま使用可能）。
