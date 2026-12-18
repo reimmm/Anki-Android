@@ -60,6 +60,7 @@ import com.ichi2.anki.dialogs.tags.TagsDialogFactory
 import com.ichi2.anki.dialogs.tags.TagsDialogListener
 import com.ichi2.anki.kiosk.KioskManager
 import com.ichi2.anki.kiosk.KioskStatusDialogFragment
+import com.ichi2.anki.kiosk.StudyNudgeOverlayActivity
 import com.ichi2.anki.model.CardStateFilter
 import com.ichi2.anki.preferences.reviewer.ViewerAction
 import com.ichi2.anki.previewer.CardViewerActivity
@@ -79,6 +80,10 @@ import com.ichi2.anki.settings.enums.ToolbarPosition
 import com.ichi2.anki.snackbar.BaseSnackbarBuilderProvider
 import com.ichi2.anki.snackbar.SnackbarBuilder
 import com.ichi2.anki.snackbar.showSnackbar
+import com.ichi2.anki.stealth.StealthSessionController
+import com.ichi2.anki.stealth.StealthStudyManager
+import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
+import com.ichi2.anki.stealth.StealthVolumeKeyHandler
 import com.ichi2.anki.ui.windows.reviewer.audiorecord.CheckPronunciationFragment
 import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardFragment
 import com.ichi2.anki.utils.CollectionPreferences
@@ -121,6 +126,7 @@ class ReviewerFragment :
     private lateinit var reviewerWebViewClient: ReviewerWebViewClient
     private var shakeDetector: AnkiShakeDetector? = null
     private var soundFeedback: ReviewerSoundFeedback? = null
+    private var stealthController: StealthSessionController? = null
     private var isAutoAdvanceReceiverRegistered = false
     private val autoAdvanceToggleReceiver =
         object : BroadcastReceiver() {
@@ -184,7 +190,19 @@ class ReviewerFragment :
         shakeDetector?.stop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        stealthController?.onResume()
+    }
+
+    override fun onPause() {
+        stealthController?.onPause()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        stealthController?.onDestroy()
+        stealthController = null
         soundFeedback?.release()
         soundFeedback = null
         super.onDestroyView()
@@ -270,8 +288,70 @@ class ReviewerFragment :
         binding.webViewContainer.setFrameStyle()
 
         soundFeedback = ReviewerSoundFeedback(requireContext())
-        viewModel.autoAdvanceFeedbackFlow.collectIn(lifecycleScope) { isEnabled ->
-            soundFeedback?.playAutoAdvanceToggled(isEnabled)
+        val allowFaceDown = requireActivity() !is StudyNudgeOverlayActivity
+        stealthController =
+            StealthSessionController(
+                activity = requireActivity(),
+                allowFaceDownMonitor = allowFaceDown,
+                host =
+                    object : StealthSessionController.Host {
+                        override fun isStudyingActive(): Boolean =
+                            viewModel.isAutoAdvanceEnabledFlow.value || viewModel.cardMediaPlayer.isPlaying
+
+                        override fun isShowingAnswer(): Boolean = viewModel.showingAnswer.value
+
+                        override fun onStealthVolumeCommand(command: StealthVolumeKeyHandler.VolumeCommand) {
+                            when (command) {
+                                StealthVolumeKeyHandler.VolumeCommand.SHOW_ANSWER ->
+                                    viewModel.executeAction(ViewerAction.SHOW_ANSWER)
+                                StealthVolumeKeyHandler.VolumeCommand.ANSWER_GOOD ->
+                                    viewModel.executeAction(ViewerAction.ANSWER_GOOD)
+                                StealthVolumeKeyHandler.VolumeCommand.ANSWER_AGAIN ->
+                                    viewModel.executeAction(ViewerAction.ANSWER_AGAIN)
+                                StealthVolumeKeyHandler.VolumeCommand.TOGGLE_AUTO_ADVANCE ->
+                                    viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                                StealthVolumeKeyHandler.VolumeCommand.UNDO ->
+                                    viewModel.executeAction(ViewerAction.UNDO)
+                                StealthVolumeKeyHandler.VolumeCommand.REPLAY_MEDIA ->
+                                    viewModel.executeAction(ViewerAction.PLAY_MEDIA)
+                            }
+                        }
+
+                        override fun onStopStudyFromStealthEvent(fromDisconnect: Boolean) {
+                            viewModel.forceStopAutoAdvanceAndMedia(
+                                getString(R.string.stealth_eyewear_paused_snackbar),
+                            )
+                            stealthController?.syncPlaybackState()
+                        }
+
+                        override fun onFaceDownLiftLockTriggered() {
+                            viewModel.forceStopAutoAdvanceAndMedia(null)
+                        }
+                    },
+            )
+        viewModel.autoAdvanceModeFeedbackFlow.collectIn(lifecycleScope) { mode ->
+            soundFeedback?.playAutoAdvanceModeChanged(mode)
+            stealthController?.syncPlaybackState()
+        }
+        viewModel.isAutoAdvanceEnabledFlow.collectIn(lifecycleScope) {
+            stealthController?.syncPlaybackState()
+        }
+        viewModel.cardSideEarSignFlow.collectIn(lifecycleScope) { isAnswer ->
+            soundFeedback?.playCardSideEarSign(isAnswer)
+            stealthController?.syncPlaybackState()
+        }
+        viewModel.deadManTriggeredFlow.collectIn(lifecycleScope) {
+            soundFeedback?.playDeadManTriggered()
+            stealthController?.syncPlaybackState()
+        }
+        viewModel.stealthScreenToggleFlow.collectIn(lifecycleScope) { mode ->
+            when (mode) {
+                StealthStudyManager.StealthScreenMode.BLACKOUT_MANUAL -> stealthController?.toggleManualBlackout()
+                StealthStudyManager.StealthScreenMode.BOSS_KEY -> stealthController?.toggleBossKey()
+                StealthStudyManager.StealthScreenMode.NONE,
+                StealthStudyManager.StealthScreenMode.BLACKOUT_FACE_DOWN,
+                -> stealthController?.setScreenMode(mode)
+            }
         }
         viewModel.answerFeedbackFlow.collectIn(lifecycleScope) { ease ->
             soundFeedback?.playAnswerFeedback(ease)
@@ -281,7 +361,7 @@ class ReviewerFragment :
         }
 
         KioskManager.rewardEarnedFlow.flowWithLifecycle(lifecycle).collectIn(lifecycleScope) { rewardUpdate ->
-            if (rewardUpdate.grantedMinutes > 0) {
+            if (rewardUpdate.grantedMinutes > 0 && stealthController?.isOverlayShowing() != true) {
                 val message =
                     getString(
                         R.string.kiosk_reward_earned_snackbar,
@@ -416,6 +496,11 @@ class ReviewerFragment :
 
     @NeedsTest("Whiteboard takes priority on key events")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (view?.let { binding.typeAnswerEditText }?.isFocused != true &&
+            stealthController?.dispatchKeyEvent(event) == true
+        ) {
+            return true
+        }
         if (
             event.action != KeyEvent.ACTION_DOWN ||
             view?.let { binding.typeAnswerEditText }?.isFocused == true
@@ -430,6 +515,12 @@ class ReviewerFragment :
         if (item.hasSubMenu()) return false
         if (item.itemId == R.id.action_kiosk_mode) {
             KioskStatusDialogFragment.show(parentFragmentManager)
+            return true
+        }
+        if (item.itemId == R.id.action_stealth_study) {
+            StealthStudySettingsDialogFragment.show(parentFragmentManager) { mode ->
+                stealthController?.setScreenMode(mode)
+            }
             return true
         }
         val action = ViewerAction.fromId(item.itemId)
@@ -510,6 +601,7 @@ class ReviewerFragment :
         binding.reviewerMenuView.apply {
             setup(lifecycle, viewModel)
             addOverflowMenuItem(R.id.action_kiosk_mode, getString(R.string.kiosk_mode))
+            addOverflowMenuItem(R.id.action_stealth_study, getString(R.string.stealth_study_menu))
             setOnMenuItemClickListener(this@ReviewerFragment)
         }
     }
@@ -695,7 +787,9 @@ class ReviewerFragment :
         viewModel.actionFeedbackFlow
             .flowWithLifecycle(lifecycle)
             .collectIn(lifecycleScope) { message ->
-                showSnackbar(message, duration = 500)
+                if (stealthController?.isOverlayShowing() != true) {
+                    showSnackbar(message, duration = 500)
+                }
             }
 
         viewModel.editNoteTagsFlow.collectIn(lifecycleScope) { noteId ->

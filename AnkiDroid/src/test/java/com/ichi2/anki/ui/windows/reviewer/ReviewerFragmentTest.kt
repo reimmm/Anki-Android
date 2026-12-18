@@ -17,6 +17,8 @@ import com.ichi2.anki.reviewer.MappableBinding.Companion.toPreferenceString
 import com.ichi2.anki.reviewer.ReviewerBinding
 import com.ichi2.anki.scheduling.SetDueDateDialog
 import com.ichi2.anki.scheduling.singleDayText
+import com.ichi2.anki.stealth.StealthStudyManager
+import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
 import com.ichi2.anki.utils.ext.DIALOG_FRAGMENT_TAG
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -162,28 +164,42 @@ class ReviewerFragmentTest : RobolectricTest() {
     @Test
     fun `broadcast intent toggles auto advance only while studying`() =
         runTest {
-            addBasicNote()
-            withReviewer { controller ->
-                assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+            StealthStudyManager.resetForTesting(targetContext)
+            try {
+                addBasicNote()
+                withReviewer { controller ->
+                    assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
 
-                targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
-                advanceRobolectricLooper()
-                advanceUntilIdle()
-                assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+                    targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
+                    advanceRobolectricLooper()
+                    advanceUntilIdle()
+                    assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.DEAD_MAN, viewModel.autoAdvanceModeFlow.value)
 
-                targetContext.sendBroadcast(
-                    Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE).addCategory(Intent.CATEGORY_DEFAULT),
-                )
-                advanceRobolectricLooper()
-                advanceUntilIdle()
-                assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    targetContext.sendBroadcast(
+                        Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE).addCategory(Intent.CATEGORY_DEFAULT),
+                    )
+                    advanceRobolectricLooper()
+                    advanceUntilIdle()
+                    assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.NORMAL, viewModel.autoAdvanceModeFlow.value)
 
-                controller.stop()
-                advanceRobolectricLooper()
-                targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
-                advanceRobolectricLooper()
-                advanceUntilIdle()
-                assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
+                    advanceRobolectricLooper()
+                    advanceUntilIdle()
+                    assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
+
+                    controller.stop()
+                    advanceRobolectricLooper()
+                    targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
+                    advanceRobolectricLooper()
+                    advanceUntilIdle()
+                    assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                }
+            } finally {
+                StealthStudyManager.resetForTesting(targetContext)
             }
         }
 

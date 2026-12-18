@@ -13,6 +13,8 @@ import com.ichi2.anki.cardviewer.SoundTagPlayer
 import com.ichi2.anki.libanki.SoundOrVideoTag
 import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.preferences.reviewer.ViewerAction
+import com.ichi2.anki.stealth.StealthStudyManager
+import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
 import com.ichi2.anki.utils.ext.cardStateCustomizer
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -43,6 +45,7 @@ class ReviewerViewModelTest : RobolectricTest() {
 
     @Before
     fun disableAutoplay() {
+        StealthStudyManager.resetForTesting(targetContext)
         // stored in collection; no need for a reset
         updateDeckConfig(col.decks.selected()) { autoplay = false }
     }
@@ -50,6 +53,7 @@ class ReviewerViewModelTest : RobolectricTest() {
     @After
     fun clearViewModels() {
         viewModelStore.clear()
+        StealthStudyManager.resetForTesting(targetContext)
     }
 
     @Test
@@ -200,9 +204,15 @@ class ReviewerViewModelTest : RobolectricTest() {
             viewModel.autoAdvanceFeedbackFlow.test {
                 viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
                 assertTrue(awaitItem())
+                assertEquals(AutoAdvanceMode.DEAD_MAN, viewModel.autoAdvanceModeFlow.value)
+
+                viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                assertTrue(awaitItem())
+                assertEquals(AutoAdvanceMode.NORMAL, viewModel.autoAdvanceModeFlow.value)
 
                 viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
                 assertFalse(awaitItem())
+                assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
             }
         }
 
@@ -389,7 +399,17 @@ class ReviewerViewModelTest : RobolectricTest() {
             viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
             withContext(Dispatchers.Default) {
                 withTimeout(5.seconds) {
-                    viewModel.isAutoAdvanceEnabledFlow.first { it }
+                    viewModel.autoAdvanceModeFlow.first { it == AutoAdvanceMode.DEAD_MAN }
+                }
+            }
+            runCurrent()
+            assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+            assertTrue(viewModel.cardMediaPlayer.isPlaying)
+
+            viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+            withContext(Dispatchers.Default) {
+                withTimeout(5.seconds) {
+                    viewModel.autoAdvanceModeFlow.first { it == AutoAdvanceMode.NORMAL }
                 }
             }
             runCurrent()
@@ -403,6 +423,7 @@ class ReviewerViewModelTest : RobolectricTest() {
                 }
             }
             runCurrent()
+            assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
             assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
             assertFalse(viewModel.cardMediaPlayer.isPlaying)
 

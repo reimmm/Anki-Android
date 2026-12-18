@@ -32,6 +32,7 @@ import com.ichi2.anki.BuildConfig
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.kiosk.KioskQrScannerActivity.ScanMode
+import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +62,7 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var openAccessibilityBtn: MaterialButton
     private lateinit var controllerUnlockBtn: MaterialButton
     private lateinit var studyNudgeSettingsBtn: MaterialButton
+    private lateinit var stealthSettingsBtn: MaterialButton
     private lateinit var updateGithubBtn: MaterialButton
     private lateinit var updateLocalApkBtn: MaterialButton
 
@@ -222,6 +224,14 @@ class KioskStatusDialogFragment : DialogFragment() {
                 }
             }
 
+        stealthSettingsBtn =
+            addActionButton().apply {
+                text = getString(R.string.stealth_open_settings_from_kiosk)
+                setOnClickListener {
+                    StealthStudySettingsDialogFragment.show(parentFragmentManager)
+                }
+            }
+
         updateGithubBtn =
             addActionButton().apply {
                 text = getString(R.string.kiosk_action_update_github)
@@ -370,6 +380,7 @@ class KioskStatusDialogFragment : DialogFragment() {
                     },
                 )
             studyNudgeSettingsBtn.visibility = View.VISIBLE
+            stealthSettingsBtn.visibility = View.VISIBLE
             updateGithubBtn.visibility = View.VISIBLE
             updateLocalApkBtn.visibility = View.VISIBLE
         } else {
@@ -379,6 +390,7 @@ class KioskStatusDialogFragment : DialogFragment() {
             openAccessibilityBtn.visibility = View.GONE
             controllerUnlockBtn.visibility = View.GONE
             studyNudgeSettingsBtn.visibility = View.GONE
+            stealthSettingsBtn.visibility = View.GONE
             updateGithubBtn.visibility = View.GONE
             updateLocalApkBtn.visibility = View.GONE
             if (snap.isBreakActive) {

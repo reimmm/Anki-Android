@@ -23,17 +23,29 @@ object CardAudioFocusManager {
     private val audioManager: AudioManager
         get() = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+    @Volatile
+    private var onAudioFocusLostListener: (() -> Unit)? = null
+
     // the same instance of an AudioFocusRequestCompat must be used to cancel focus
     private val audioFocusRequest: AudioFocusRequestCompat by lazy {
         AudioFocusRequestCompat
             .Builder(AudioManagerCompat.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setOnAudioFocusChangeListener { }
-            .build()
+            .setOnAudioFocusChangeListener { focusChange ->
+                if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+                    focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    onAudioFocusLostListener?.invoke()
+                }
+            }.build()
     }
 
     @Volatile
     var isContinuousDuckingActive: Boolean = false
         private set
+
+    fun setOnAudioFocusLostListener(listener: (() -> Unit)?) {
+        onAudioFocusLostListener = listener
+    }
 
     fun startContinuousDucking() {
         if (!Prefs.duckBackgroundAudio) {
@@ -81,5 +93,6 @@ object CardAudioFocusManager {
     @VisibleForTesting
     internal fun resetForTesting() {
         isContinuousDuckingActive = false
+        onAudioFocusLostListener = null
     }
 }

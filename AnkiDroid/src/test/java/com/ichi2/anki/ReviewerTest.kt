@@ -562,7 +562,7 @@ class ReviewerTest : RobolectricTest() {
 
         fun getVisibleButtonNamesExcept(vararg doNotReturn: Int): List<String> {
             val visibleButtons = arrayListOf<String>()
-            val toSkip = hashSetOf(*doNotReturn.toTypedArray())
+            val toSkip = hashSetOf(*doNotReturn.toTypedArray(), R.id.action_kiosk_mode, R.id.action_stealth_study)
             for (item in menu!!) {
                 if (toSkip.contains(item.itemId)) {
                     continue

@@ -160,6 +160,61 @@
     <string name="study_nudge_reminder_channel_name">学習ナッジ通知</string>
     <string name="study_nudge_reminder_notification_title">Anki で少しだけ復習しませんか？</string>
     <string name="study_nudge_reminder_notification_text">「%1$s」に残り %2$d 枚あります</string>
+    <string name="stealth_study_menu" maxLength="28">ステルス学習設定</string>
+    <string name="toggle_stealth_blackout" maxLength="28">OLED 黒画面を切替</string>
+    <string name="toggle_boss_key" maxLength="28">擬装画面（Boss-Key）を切替</string>
+    <string name="stealth_study_settings_title">ステルス学習・Eyewear 設定</string>
+    <string name="stealth_open_settings_from_kiosk">ステルス学習・Eyewear・アシスタント設定</string>
+    <string name="stealth_section_quick_actions">クイックステルス操作</string>
+    <string name="stealth_action_start_blackout">今すぐ OLED 黒画面にする</string>
+    <string name="stealth_action_start_boss_key">今すぐ Boss-Key 擬装画面を表示</string>
+    <string name="stealth_section_assistant">1. デジタルアシスタント起動（Eyewear）</string>
+    <string name="stealth_assistant_summary">Android の「デジタル アシスタント アプリ」に AnkiDroid AA を登録すると、HUAWEI Eyewear の音声アシスタント起動操作（長押し等）や電源ボタン長押しから最後のデッキをすぐ開けます（学習中は Auto Advance 切替）。</string>
+    <string name="stealth_open_assistant_settings">デジタルアシスタント設定を開く</string>
+    <string name="stealth_section_dead_man">2. 無応答デッドマンスイッチ＋自動 Undo</string>
+    <string name="stealth_dead_man_summary">Auto Advance ボタンは「1回目: デッドマン ON → 2回目: 通常 ON → 3回目: OFF」の順で切り替わります。無応答で N 枚進むと自動停止して巻き戻します。</string>
+    <string name="stealth_dead_man_enable">1回目で無応答デッドマンスイッチを有効にする</string>
+    <string name="stealth_dead_man_limit_label">無応答の自動停止・巻き戻し枚数 N 枚（1〜50）</string>
+    <string name="stealth_section_audio_channel">3. 耳サイン・左右ステレオ / 片耳出力</string>
+    <string name="stealth_feedback_style_title">フィードバック音の種類</string>
+    <string name="stealth_feedback_style_button">効果音: %s</string>
+    <string name="stealth_feedback_ear_sign">ステルス耳サイン（音漏れ防止）</string>
+    <string name="stealth_feedback_marimba">マリンバチャイム</string>
+    <string name="stealth_feedback_silent">効果音なし（ミュート）</string>
+    <string name="stealth_channel_mode_title">左右チャンネル出力設定</string>
+    <string name="stealth_channel_mode_button">耳出力: %s</string>
+    <string name="stealth_channel_stereo">左右ステレオ（左=問題/Again・右=解答/Good）</string>
+    <string name="stealth_channel_left_only">常に左耳のみ（カード音声・TTS含む）</string>
+    <string name="stealth_channel_right_only">常に右耳のみ（カード音声・TTS含む）</string>
+    <string name="stealth_channel_both">通常の両耳出力</string>
+    <string name="stealth_section_safety">4. オープンイヤー安全対策・Eyewear 連動</string>
+    <string name="stealth_bt_only_enable">Bluetooth / イヤホン接続中のみ音声・自動進行を許可（スピーカー音漏れ防止）</string>
+    <string name="stealth_volume_cap_enable">学習中の最大音量を制限する</string>
+    <string name="stealth_volume_cap_percent_label">学習中の最大音量上限パーセント（5〜100）</string>
+    <string name="stealth_eyewear_pause_enable">HUAWEI Eyewear 取り外し・音声割込で自動一時停止（再装着で再開しない）</string>
+    <string name="stealth_section_volume_buttons">5. スマホ本体「音量＋／－」回答モード</string>
+    <string name="stealth_volume_buttons_summary">短押し 上=解答表示/Good・上長押し=Auto Advance 切替・短押し 下=解答表示/Again（Eyewear 側の音量操作とは干渉しません）</string>
+    <string name="stealth_vol_mode_title">本体 音量ボタン回答モード</string>
+    <string name="stealth_vol_mode_button">本体音量キー: %s</string>
+    <string name="stealth_vol_mode_always">学習画面で常時有効</string>
+    <string name="stealth_vol_mode_stealth_only">黒画面・擬装中のみ有効</string>
+    <string name="stealth_vol_mode_off">無効（通常の音量調整）</string>
+    <string name="stealth_vol_down_long_title">音量－ 長押しアクション</string>
+    <string name="stealth_vol_down_long_button">音量－ 長押し: %s</string>
+    <string name="stealth_section_screen">6. 伏せ置きステルス・Boss-Key 擬装画面</string>
+    <string name="stealth_face_down_enable">スマホを伏せている間だけ黒画面＋上に向けるとロック（時計確認風）</string>
+    <string name="stealth_boss_style_title">Boss-Key 擬装画面の種類</string>
+    <string name="stealth_boss_style_button">Boss-Key 表示: %s</string>
+    <string name="stealth_boss_style_clock">AOD 風デジタル時計（時計4回タップ / 日付長押しで解除）</string>
+    <string name="stealth_boss_style_calculator">電卓（計算可能・C または = 長押しで解除）</string>
+    <string name="stealth_boss_clock_battery">電池 %d%%</string>
+    <string name="stealth_invalid_numbers">枚数は 1〜50、音量は 5〜100 の範囲で入力してください</string>
+    <string name="stealth_settings_saved_toast">ステルス学習設定を保存しました</string>
+    <string name="stealth_aa_dead_man_activated">Auto Advance: デッドマン ON（無応答 %d 枚で巻き戻し）</string>
+    <string name="stealth_aa_normal_activated">Auto Advance: 通常モード ON</string>
+    <string name="stealth_dead_man_triggered_snackbar">無応答を検知 — Auto Advance を停止し直前 %d 枚を取り消しました</string>
+    <string name="stealth_bt_blocked_snackbar">Bluetooth イヤホン未接続のため音声・Auto Advance をブロックしました</string>
+    <string name="stealth_eyewear_paused_snackbar">イヤホン切断／音声割込により Auto Advance を停止しました</string>
     <string name="leech_suspend_notification">このカードに \"leech\"  (苦戦、忘却多発) というタグを付け、学習を休止しました</string>
     <string name="leech_notification">このカードに \"leech\" (苦戦、忘却多発) というタグを付けました</string>
     <string name="webview_crash_unknown">原因不明のエラー</string>

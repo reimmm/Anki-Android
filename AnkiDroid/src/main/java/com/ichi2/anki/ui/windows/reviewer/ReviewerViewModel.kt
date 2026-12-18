@@ -13,6 +13,7 @@ import com.ichi2.anki.AbstractFlashcardViewer.Companion.RESULT_NO_MORE_CARDS
 import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.Flag
+import com.ichi2.anki.R
 import com.ichi2.anki.Reviewer
 import com.ichi2.anki.asyncIO
 import com.ichi2.anki.cardviewer.CardMediaPlayer
@@ -52,8 +53,12 @@ import com.ichi2.anki.servicelayer.MARKED_TAG
 import com.ichi2.anki.servicelayer.NoteService
 import com.ichi2.anki.servicelayer.isBuryNoteAvailable
 import com.ichi2.anki.servicelayer.isSuspendNoteAvailable
+import com.ichi2.anki.stealth.StealthStudyManager
+import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
+import com.ichi2.anki.stealth.StealthStudyManager.StealthScreenMode
 import com.ichi2.anki.tryRedo
 import com.ichi2.anki.tryUndo
+import com.ichi2.anki.tryUndoMultiple
 import com.ichi2.anki.ui.windows.reviewer.autoadvance.AnswerAction
 import com.ichi2.anki.ui.windows.reviewer.autoadvance.AutoAdvance
 import com.ichi2.anki.ui.windows.reviewer.autoadvance.AutoAdvanceAction
@@ -114,6 +119,9 @@ class ReviewerViewModel(
     val whiteboardEnabledFlow = MutableStateFlow(repository.isWhiteboardEnabled)
     val replayVoiceFlow = MutableSharedFlow<Unit>()
     val lockDeviceFlow = MutableSharedFlow<Unit>()
+    val stealthScreenToggleFlow = MutableSharedFlow<StealthScreenMode>()
+    val cardSideEarSignFlow = MutableSharedFlow<Boolean>()
+    val deadManTriggeredFlow = MutableSharedFlow<Int>()
     val timeBoxReachedFlow = MutableSharedFlow<Collection.TimeboxReached>()
     val pageUpFlow = MutableSharedFlow<Unit>()
     val pageDownFlow = MutableSharedFlow<Unit>()
@@ -125,6 +133,7 @@ class ReviewerViewModel(
     private var typedAnswer = ""
 
     private val autoAdvance = AutoAdvance(viewModelScope, this, currentCard)
+    private var consecutiveAutoAnsweredCount = 0
     private val waitingForReplayCompletion = AtomicBoolean(false)
     private val isHtmlTypeAnswerEnabled = repository.isHtmlTypeAnswerEnabled
     val answerTimer = AnswerTimer()
@@ -145,8 +154,10 @@ class ReviewerViewModel(
      */
     private var mutationSignal = CompletableDeferred<Unit>()
 
+    val autoAdvanceModeFlow = MutableStateFlow(AutoAdvanceMode.OFF)
     val isAutoAdvanceEnabledFlow = MutableStateFlow(autoAdvance.isEnabled)
     val autoAdvanceFeedbackFlow = MutableSharedFlow<Boolean>()
+    val autoAdvanceModeFeedbackFlow = MutableSharedFlow<AutoAdvanceMode>()
     val answerButtonsNextTimeFlow: MutableStateFlow<AnswerButtonsNextTime?> = MutableStateFlow(null)
     private val shouldShowNextTimes = asyncIO { repository.getShouldShowNextTimes() }
 
@@ -267,6 +278,7 @@ class ReviewerViewModel(
 
         updateNextTimes()
         showAnswer()
+        cardSideEarSignFlow.emit(true)
         loadAndPlayMedia(CardSide.ANSWER)
         if (!autoAdvance.shouldWaitForAudio()) {
             autoAdvance.onShowAnswer()
@@ -401,13 +413,16 @@ class ReviewerViewModel(
         updateCurrentCard()
     }
 
-    private suspend fun buryCard() {
+    private suspend fun buryCard(fromAutoAdvance: Boolean = false) {
         val cardId = currentCard.await().id
         val noteCount =
             undoableOp(handler = this) {
                 sched.buryCards(cids = listOf(cardId))
             }.count
         actionFeedbackFlow.emit(TR.studyingCardsBuried(noteCount))
+        if (handleDeadManAfterAutoAction(fromAutoAdvance)) {
+            return
+        }
         updateCurrentCard()
     }
 
@@ -467,19 +482,44 @@ class ReviewerViewModel(
 
     private suspend fun toggleAutoAdvance() {
         Timber.v("ReviewerViewModel::toggleAutoAdvance")
-        val enabled = !autoAdvance.isEnabled
+        val settings = StealthStudyManager.getSettings(appContext)
+        val currentMode =
+            if (!autoAdvance.isEnabled) {
+                AutoAdvanceMode.OFF
+            } else if (autoAdvanceModeFlow.value == AutoAdvanceMode.OFF) {
+                AutoAdvanceMode.NORMAL
+            } else {
+                autoAdvanceModeFlow.value
+            }
+        val nextMode = currentMode.next(settings.deadManEnabled)
+        if (nextMode.isEnabled && StealthStudyManager.shouldBlockSpeakerAudio(appContext)) {
+            autoAdvance.isEnabled = false
+            autoAdvanceModeFlow.value = AutoAdvanceMode.OFF
+            isAutoAdvanceEnabledFlow.value = false
+            cardMediaPlayer.stop()
+            actionFeedbackFlow.emit(appContext.getString(R.string.stealth_bt_blocked_snackbar))
+            return
+        }
+
+        consecutiveAutoAnsweredCount = 0
+        val enabled = nextMode.isEnabled
         autoAdvance.isEnabled = enabled
+        autoAdvanceModeFlow.value = nextMode
         if (!enabled) {
             waitingForReplayCompletion.set(false)
             cardMediaPlayer.stop()
         }
         isAutoAdvanceEnabledFlow.value = enabled
         autoAdvanceFeedbackFlow.emit(enabled)
+        autoAdvanceModeFeedbackFlow.emit(nextMode)
         val message =
-            if (enabled) {
-                TR.actionsAutoAdvanceActivated()
-            } else {
-                TR.actionsAutoAdvanceDeactivated()
+            when (nextMode) {
+                AutoAdvanceMode.DEAD_MAN ->
+                    appContext.getString(R.string.stealth_aa_dead_man_activated, settings.deadManLimitCards)
+                AutoAdvanceMode.NORMAL ->
+                    appContext.getString(R.string.stealth_aa_normal_activated)
+                AutoAdvanceMode.OFF ->
+                    TR.actionsAutoAdvanceDeactivated()
             }
         actionFeedbackFlow.emit(message)
 
@@ -579,7 +619,10 @@ class ReviewerViewModel(
         return ByteArray(0)
     }
 
-    private suspend fun answerCardInternal(rating: Rating) {
+    private suspend fun answerCardInternal(
+        rating: Rating,
+        fromAutoAdvance: Boolean = false,
+    ) {
         Timber.v("ReviewerViewModel::answerCard")
         mutationSignal.await()
         val state = queueState.await() ?: return
@@ -605,7 +648,46 @@ class ReviewerViewModel(
             val isSuspended = card.queue.code < 0
             onLeech(isSuspended)
         }
+        if (handleDeadManAfterAutoAction(fromAutoAdvance)) {
+            return
+        }
         updateCurrentCard()
+    }
+
+    private suspend fun handleDeadManAfterAutoAction(fromAutoAdvance: Boolean): Boolean {
+        if (!fromAutoAdvance) {
+            consecutiveAutoAnsweredCount = 0
+            return false
+        }
+        if (autoAdvanceModeFlow.value != AutoAdvanceMode.DEAD_MAN) {
+            return false
+        }
+        val settings = StealthStudyManager.getSettings(appContext)
+        if (!settings.deadManEnabled) {
+            return false
+        }
+        consecutiveAutoAnsweredCount += 1
+        val limit = settings.deadManLimitCards
+        if (consecutiveAutoAnsweredCount < limit) {
+            return false
+        }
+
+        val countToUndo = consecutiveAutoAnsweredCount
+        consecutiveAutoAnsweredCount = 0
+        waitingForReplayCompletion.set(false)
+        autoAdvance.cancelQuestionAndAnswerActionJobs()
+        autoAdvance.isEnabled = false
+        autoAdvanceModeFlow.value = AutoAdvanceMode.OFF
+        isAutoAdvanceEnabledFlow.value = false
+        cardMediaPlayer.stop()
+
+        val undoneCount = tryUndoMultiple(countToUndo, handler = this)
+        deadManTriggeredFlow.emit(undoneCount)
+        actionFeedbackFlow.emit(
+            appContext.getString(R.string.stealth_dead_man_triggered_snackbar, undoneCount),
+        )
+        updateCurrentCard(allowAutoplay = false)
+        return true
     }
 
     // https://github.com/ankitects/anki/blob/da907053460e2b78c31199f97bbea3cf3600f0c2/qt/aqt/reviewer.py#L954
@@ -641,7 +723,7 @@ class ReviewerViewModel(
         flagFlow.emit(card.flag)
     }
 
-    private suspend fun updateCurrentCard() {
+    private suspend fun updateCurrentCard(allowAutoplay: Boolean = true) {
         Timber.v("ReviewerViewModel::updateCurrentCard")
         queueState =
             asyncIO {
@@ -666,7 +748,12 @@ class ReviewerViewModel(
         autoAdvance.onCardChange(card)
         onCardUpdatedFlow.emit(Unit) // must be before showQuestion()
         showQuestion()
-        loadAndPlayMedia(CardSide.QUESTION)
+        if (allowAutoplay) {
+            cardSideEarSignFlow.emit(false)
+            loadAndPlayMedia(CardSide.QUESTION)
+        } else {
+            cardMediaPlayer.loadCardAvTags(card)
+        }
         canBuryNoteFlow.emit(isBuryNoteAvailable(card))
         canSuspendNoteFlow.emit(isSuspendNoteAvailable(card))
         countsFlow.emit(StudyCounts(state))
@@ -790,84 +877,171 @@ class ReviewerViewModel(
     }
 
     fun executeAction(action: ViewerAction) {
-        Timber.v("ReviewerViewModel::executeAction %s", action.name)
+        enqueueAction(action, fromAutoAdvance = false)
+    }
+
+    private fun enqueueAction(
+        action: ViewerAction,
+        fromAutoAdvance: Boolean,
+    ) {
+        Timber.v("ReviewerViewModel::executeAction %s (auto=%b)", action.name, fromAutoAdvance)
         lastActionJob =
             launchCatchingIO {
                 actionsMutex.withLock {
-                    when (action) {
-                        ViewerAction.ADD_NOTE -> emitAddNoteDestination()
-                        ViewerAction.CARD_INFO -> emitCardInfoDestination()
-                        ViewerAction.PREVIOUS_CARD_INFO -> emitPreviousCardInfoDestination()
-                        ViewerAction.DECK_OPTIONS -> emitDeckOptionsDestination()
-                        ViewerAction.EDIT -> emitEditNoteDestination()
-                        ViewerAction.TAG -> editNoteTags()
-                        ViewerAction.DELETE -> deleteNote()
-                        ViewerAction.MARK -> toggleMark()
-                        ViewerAction.REDO -> redo()
-                        ViewerAction.UNDO -> undo()
-                        ViewerAction.RESCHEDULE_NOTE -> launchSetDueDate()
-                        ViewerAction.RESET_PROGRESS -> launchResetProgress()
-                        ViewerAction.TOGGLE_AUTO_ADVANCE -> toggleAutoAdvance()
-                        ViewerAction.BURY_NOTE -> buryNote()
-                        ViewerAction.BURY_CARD -> buryCard()
-                        ViewerAction.SUSPEND_NOTE -> suspendNote()
-                        ViewerAction.SUSPEND_CARD -> suspendCard()
-                        ViewerAction.UNSET_FLAG -> setFlag(Flag.NONE)
-                        ViewerAction.FLAG_RED -> setFlag(Flag.RED)
-                        ViewerAction.FLAG_ORANGE -> setFlag(Flag.ORANGE)
-                        ViewerAction.FLAG_BLUE -> setFlag(Flag.BLUE)
-                        ViewerAction.FLAG_GREEN -> setFlag(Flag.GREEN)
-                        ViewerAction.FLAG_PINK -> setFlag(Flag.PINK)
-                        ViewerAction.FLAG_TURQUOISE -> setFlag(Flag.TURQUOISE)
-                        ViewerAction.FLAG_PURPLE -> setFlag(Flag.PURPLE)
-                        ViewerAction.TOGGLE_FLAG_RED -> toggleFlag(Flag.RED)
-                        ViewerAction.TOGGLE_FLAG_ORANGE -> toggleFlag(Flag.ORANGE)
-                        ViewerAction.TOGGLE_FLAG_BLUE -> toggleFlag(Flag.BLUE)
-                        ViewerAction.TOGGLE_FLAG_GREEN -> toggleFlag(Flag.GREEN)
-                        ViewerAction.TOGGLE_FLAG_PINK -> toggleFlag(Flag.PINK)
-                        ViewerAction.TOGGLE_FLAG_TURQUOISE -> toggleFlag(Flag.TURQUOISE)
-                        ViewerAction.TOGGLE_FLAG_PURPLE -> toggleFlag(Flag.PURPLE)
-                        ViewerAction.SHOW_ANSWER -> if (!showingAnswer.value) showAnswerInternal()
-                        ViewerAction.ANSWER_AGAIN -> answerCardInternal(Rating.AGAIN)
-                        ViewerAction.ANSWER_HARD -> answerCardInternal(Rating.HARD)
-                        ViewerAction.ANSWER_GOOD -> answerCardInternal(Rating.GOOD)
-                        ViewerAction.ANSWER_EASY -> answerCardInternal(Rating.EASY)
-                        ViewerAction.SHOW_HINT -> eval.emit("ankidroid.showHint()")
-                        ViewerAction.SHOW_ALL_HINTS -> eval.emit("ankidroid.showAllHints()")
-                        ViewerAction.TOGGLE_WHITEBOARD -> toggleWhiteboard()
-                        ViewerAction.RECORD_VOICE -> toggleRecordVoice()
-                        ViewerAction.REPLAY_VOICE -> replayVoiceFlow.emit(Unit)
-                        ViewerAction.PAGE_UP -> pageUpFlow.emit(Unit)
-                        ViewerAction.PAGE_DOWN -> pageDownFlow.emit(Unit)
-                        ViewerAction.EXIT -> finishResultFlow.emit(AbstractFlashcardViewer.RESULT_DEFAULT)
-                        ViewerAction.USER_ACTION_1 -> userAction(1)
-                        ViewerAction.USER_ACTION_2 -> userAction(2)
-                        ViewerAction.USER_ACTION_3 -> userAction(3)
-                        ViewerAction.USER_ACTION_4 -> userAction(4)
-                        ViewerAction.USER_ACTION_5 -> userAction(5)
-                        ViewerAction.USER_ACTION_6 -> userAction(6)
-                        ViewerAction.USER_ACTION_7 -> userAction(7)
-                        ViewerAction.USER_ACTION_8 -> userAction(8)
-                        ViewerAction.USER_ACTION_9 -> userAction(9)
-                        ViewerAction.SUSPEND_MENU -> suspendCard()
-                        ViewerAction.BURY_MENU -> buryCard()
-                        ViewerAction.STATISTICS -> navigateFlow.emit(StatisticsDestination)
-                        ViewerAction.BROWSE -> emitBrowseDestination()
-                        ViewerAction.PLAY_MEDIA -> replayMedia()
-                        ViewerAction.PLAY_ANSWER_MEDIA -> replayAnswerMedia()
-                        ViewerAction.LOCK_DEVICE -> lockDevice()
-                        ViewerAction.FLAG_MENU -> {}
-                    }
+                    executeActionInternal(action, fromAutoAdvance)
                 }
             }
     }
 
-    private suspend fun lockDevice() {
-        Timber.v("ReviewerViewModel::lockDevice")
+    private suspend fun executeActionInternal(
+        action: ViewerAction,
+        fromAutoAdvance: Boolean,
+    ) {
+        if (!fromAutoAdvance && isManualProgressAction(action)) {
+            consecutiveAutoAnsweredCount = 0
+        }
+        when (action) {
+            ViewerAction.ADD_NOTE -> emitAddNoteDestination()
+            ViewerAction.CARD_INFO -> emitCardInfoDestination()
+            ViewerAction.PREVIOUS_CARD_INFO -> emitPreviousCardInfoDestination()
+            ViewerAction.DECK_OPTIONS -> emitDeckOptionsDestination()
+            ViewerAction.EDIT -> emitEditNoteDestination()
+            ViewerAction.TAG -> editNoteTags()
+            ViewerAction.DELETE -> deleteNote()
+            ViewerAction.MARK -> toggleMark()
+            ViewerAction.REDO -> redo()
+            ViewerAction.UNDO -> undo()
+            ViewerAction.RESCHEDULE_NOTE -> launchSetDueDate()
+            ViewerAction.RESET_PROGRESS -> launchResetProgress()
+            ViewerAction.TOGGLE_AUTO_ADVANCE -> toggleAutoAdvance()
+            ViewerAction.BURY_NOTE -> buryNote()
+            ViewerAction.BURY_CARD -> buryCard(fromAutoAdvance)
+            ViewerAction.SUSPEND_NOTE -> suspendNote()
+            ViewerAction.SUSPEND_CARD -> suspendCard()
+            ViewerAction.UNSET_FLAG -> setFlag(Flag.NONE)
+            ViewerAction.FLAG_RED -> setFlag(Flag.RED)
+            ViewerAction.FLAG_ORANGE -> setFlag(Flag.ORANGE)
+            ViewerAction.FLAG_BLUE -> setFlag(Flag.BLUE)
+            ViewerAction.FLAG_GREEN -> setFlag(Flag.GREEN)
+            ViewerAction.FLAG_PINK -> setFlag(Flag.PINK)
+            ViewerAction.FLAG_TURQUOISE -> setFlag(Flag.TURQUOISE)
+            ViewerAction.FLAG_PURPLE -> setFlag(Flag.PURPLE)
+            ViewerAction.TOGGLE_FLAG_RED -> toggleFlag(Flag.RED)
+            ViewerAction.TOGGLE_FLAG_ORANGE -> toggleFlag(Flag.ORANGE)
+            ViewerAction.TOGGLE_FLAG_BLUE -> toggleFlag(Flag.BLUE)
+            ViewerAction.TOGGLE_FLAG_GREEN -> toggleFlag(Flag.GREEN)
+            ViewerAction.TOGGLE_FLAG_PINK -> toggleFlag(Flag.PINK)
+            ViewerAction.TOGGLE_FLAG_TURQUOISE -> toggleFlag(Flag.TURQUOISE)
+            ViewerAction.TOGGLE_FLAG_PURPLE -> toggleFlag(Flag.PURPLE)
+            ViewerAction.SHOW_ANSWER -> if (!showingAnswer.value) showAnswerInternal()
+            ViewerAction.ANSWER_AGAIN -> answerCardInternal(Rating.AGAIN, fromAutoAdvance)
+            ViewerAction.ANSWER_HARD -> answerCardInternal(Rating.HARD, fromAutoAdvance)
+            ViewerAction.ANSWER_GOOD -> answerCardInternal(Rating.GOOD, fromAutoAdvance)
+            ViewerAction.ANSWER_EASY -> answerCardInternal(Rating.EASY, fromAutoAdvance)
+            ViewerAction.SHOW_HINT -> eval.emit("ankidroid.showHint()")
+            ViewerAction.SHOW_ALL_HINTS -> eval.emit("ankidroid.showAllHints()")
+            ViewerAction.TOGGLE_WHITEBOARD -> toggleWhiteboard()
+            ViewerAction.RECORD_VOICE -> toggleRecordVoice()
+            ViewerAction.REPLAY_VOICE -> replayVoiceFlow.emit(Unit)
+            ViewerAction.PAGE_UP -> pageUpFlow.emit(Unit)
+            ViewerAction.PAGE_DOWN -> pageDownFlow.emit(Unit)
+            ViewerAction.EXIT -> finishResultFlow.emit(AbstractFlashcardViewer.RESULT_DEFAULT)
+            ViewerAction.USER_ACTION_1 -> userAction(1)
+            ViewerAction.USER_ACTION_2 -> userAction(2)
+            ViewerAction.USER_ACTION_3 -> userAction(3)
+            ViewerAction.USER_ACTION_4 -> userAction(4)
+            ViewerAction.USER_ACTION_5 -> userAction(5)
+            ViewerAction.USER_ACTION_6 -> userAction(6)
+            ViewerAction.USER_ACTION_7 -> userAction(7)
+            ViewerAction.USER_ACTION_8 -> userAction(8)
+            ViewerAction.USER_ACTION_9 -> userAction(9)
+            ViewerAction.SUSPEND_MENU -> suspendCard()
+            ViewerAction.BURY_MENU -> buryCard(fromAutoAdvance)
+            ViewerAction.STATISTICS -> navigateFlow.emit(StatisticsDestination)
+            ViewerAction.BROWSE -> emitBrowseDestination()
+            ViewerAction.PLAY_MEDIA -> replayMedia()
+            ViewerAction.PLAY_ANSWER_MEDIA -> replayAnswerMedia()
+            ViewerAction.LOCK_DEVICE -> lockDevice()
+            ViewerAction.TOGGLE_STEALTH_BLACKOUT -> stealthScreenToggleFlow.emit(StealthScreenMode.BLACKOUT_MANUAL)
+            ViewerAction.TOGGLE_BOSS_KEY -> stealthScreenToggleFlow.emit(StealthScreenMode.BOSS_KEY)
+            ViewerAction.FLAG_MENU -> {}
+        }
+    }
+
+    private fun isManualProgressAction(action: ViewerAction): Boolean =
+        when (action) {
+            ViewerAction.SHOW_ANSWER,
+            ViewerAction.ANSWER_AGAIN,
+            ViewerAction.ANSWER_HARD,
+            ViewerAction.ANSWER_GOOD,
+            ViewerAction.ANSWER_EASY,
+            ViewerAction.BURY_CARD,
+            ViewerAction.BURY_NOTE,
+            ViewerAction.BURY_MENU,
+            ViewerAction.SUSPEND_CARD,
+            ViewerAction.SUSPEND_NOTE,
+            ViewerAction.SUSPEND_MENU,
+            ViewerAction.UNDO,
+            ViewerAction.REDO,
+            ViewerAction.MARK,
+            ViewerAction.EDIT,
+            ViewerAction.TAG,
+            ViewerAction.DELETE,
+            ViewerAction.PLAY_MEDIA,
+            ViewerAction.PLAY_ANSWER_MEDIA,
+            ViewerAction.UNSET_FLAG,
+            ViewerAction.FLAG_RED,
+            ViewerAction.FLAG_ORANGE,
+            ViewerAction.FLAG_BLUE,
+            ViewerAction.FLAG_GREEN,
+            ViewerAction.FLAG_PINK,
+            ViewerAction.FLAG_TURQUOISE,
+            ViewerAction.FLAG_PURPLE,
+            ViewerAction.TOGGLE_FLAG_RED,
+            ViewerAction.TOGGLE_FLAG_ORANGE,
+            ViewerAction.TOGGLE_FLAG_BLUE,
+            ViewerAction.TOGGLE_FLAG_GREEN,
+            ViewerAction.TOGGLE_FLAG_PINK,
+            ViewerAction.TOGGLE_FLAG_TURQUOISE,
+            ViewerAction.TOGGLE_FLAG_PURPLE,
+            ViewerAction.USER_ACTION_1,
+            ViewerAction.USER_ACTION_2,
+            ViewerAction.USER_ACTION_3,
+            ViewerAction.USER_ACTION_4,
+            ViewerAction.USER_ACTION_5,
+            ViewerAction.USER_ACTION_6,
+            ViewerAction.USER_ACTION_7,
+            ViewerAction.USER_ACTION_8,
+            ViewerAction.USER_ACTION_9,
+            -> true
+            else -> false
+        }
+
+    fun forceStopAutoAdvanceAndMedia(reasonMessage: String? = null) {
+        Timber.i("ReviewerViewModel::forceStopAutoAdvanceAndMedia reason=%s", reasonMessage)
+        consecutiveAutoAnsweredCount = 0
         waitingForReplayCompletion.set(false)
         autoAdvance.cancelQuestionAndAnswerActionJobs()
-        if (autoAdvance.isEnabled) {
+        val wasAutoAdvanceEnabled = autoAdvance.isEnabled || autoAdvanceModeFlow.value != AutoAdvanceMode.OFF
+        autoAdvance.isEnabled = false
+        autoAdvanceModeFlow.value = AutoAdvanceMode.OFF
+        isAutoAdvanceEnabledFlow.value = false
+        launchCatchingIO {
+            cardMediaPlayer.stop()
+            if (wasAutoAdvanceEnabled && reasonMessage != null) {
+                actionFeedbackFlow.emit(reasonMessage)
+            }
+        }
+    }
+
+    private suspend fun lockDevice() {
+        Timber.v("ReviewerViewModel::lockDevice")
+        consecutiveAutoAnsweredCount = 0
+        waitingForReplayCompletion.set(false)
+        autoAdvance.cancelQuestionAndAnswerActionJobs()
+        if (autoAdvance.isEnabled || autoAdvanceModeFlow.value != AutoAdvanceMode.OFF) {
             autoAdvance.isEnabled = false
+            autoAdvanceModeFlow.value = AutoAdvanceMode.OFF
             isAutoAdvanceEnabledFlow.value = false
         }
         cardMediaPlayer.stop()
@@ -890,12 +1064,12 @@ class ReviewerViewModel(
 
     override suspend fun onAutoAdvanceAction(action: AutoAdvanceAction) {
         when (action) {
-            QuestionAction.SHOW_ANSWER -> executeAction(ViewerAction.SHOW_ANSWER)
+            QuestionAction.SHOW_ANSWER -> enqueueAction(ViewerAction.SHOW_ANSWER, fromAutoAdvance = true)
             QuestionAction.SHOW_REMINDER -> actionFeedbackFlow.emit(TR.studyingQuestionTimeElapsed())
-            AnswerAction.BURY_CARD -> executeAction(ViewerAction.BURY_CARD)
-            AnswerAction.ANSWER_AGAIN -> executeAction(ViewerAction.ANSWER_AGAIN)
-            AnswerAction.ANSWER_GOOD -> executeAction(ViewerAction.ANSWER_GOOD)
-            AnswerAction.ANSWER_HARD -> executeAction(ViewerAction.ANSWER_HARD)
+            AnswerAction.BURY_CARD -> enqueueAction(ViewerAction.BURY_CARD, fromAutoAdvance = true)
+            AnswerAction.ANSWER_AGAIN -> enqueueAction(ViewerAction.ANSWER_AGAIN, fromAutoAdvance = true)
+            AnswerAction.ANSWER_GOOD -> enqueueAction(ViewerAction.ANSWER_GOOD, fromAutoAdvance = true)
+            AnswerAction.ANSWER_HARD -> enqueueAction(ViewerAction.ANSWER_HARD, fromAutoAdvance = true)
             AnswerAction.SHOW_REMINDER -> actionFeedbackFlow.emit(TR.studyingAnswerTimeElapsed())
         }
     }

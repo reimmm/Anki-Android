@@ -175,6 +175,7 @@ import com.ichi2.anki.shareddeck.SharedDecksActivity
 import com.ichi2.anki.snackbar.BaseSnackbarBuilderProvider
 import com.ichi2.anki.snackbar.SnackbarBuilder
 import com.ichi2.anki.snackbar.showSnackbar
+import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
 import com.ichi2.anki.sync.MeteredSyncPolicy
 import com.ichi2.anki.sync.launchCatchingRequiringOneWaySyncDiscardUndo
 import com.ichi2.anki.ui.BottomFadeFrameLayout
@@ -1463,6 +1464,11 @@ open class DeckPicker :
             R.id.action_kiosk_mode -> {
                 Timber.i("DeckPicker::Kiosk mode")
                 KioskStatusDialogFragment.show(supportFragmentManager)
+                return true
+            }
+            R.id.action_stealth_study -> {
+                Timber.i("DeckPicker::Stealth study settings")
+                StealthStudySettingsDialogFragment.show(supportFragmentManager)
                 return true
             }
             else -> return super.onOptionsItemSelected(item)

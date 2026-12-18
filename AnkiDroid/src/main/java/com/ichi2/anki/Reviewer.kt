@@ -137,8 +137,13 @@ import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.startup.ensureStorageIsReady
+import com.ichi2.anki.stealth.StealthSessionController
+import com.ichi2.anki.stealth.StealthStudyManager
+import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
+import com.ichi2.anki.stealth.StealthVolumeKeyHandler
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
+import com.ichi2.anki.ui.windows.reviewer.ReviewerSoundFeedback
 import com.ichi2.anki.utils.ext.cardStatsNoCardClean
 import com.ichi2.anki.utils.ext.flag
 import com.ichi2.anki.utils.ext.getLongOrNull
@@ -240,6 +245,13 @@ open class Reviewer :
     @VisibleForTesting
     protected open lateinit var processor: BindingMap<ReviewerBinding, ViewerCommand>
 
+    private var soundFeedback: ReviewerSoundFeedback? = null
+    private var stealthController: StealthSessionController? = null
+    private var autoAdvanceMode: StealthStudyManager.AutoAdvanceMode = StealthStudyManager.AutoAdvanceMode.OFF
+    private var isExecutingAutoAdvanceAction: Boolean = false
+    private var pendingAutoAdvanceCardAction: Boolean = false
+    private var consecutiveAutoAnsweredCount: Int = 0
+
     private var isAutoAdvanceReceiverRegistered = false
     private val autoAdvanceToggleReceiver =
         object : BroadcastReceiver() {
@@ -310,9 +322,48 @@ open class Reviewer :
         startLoadingCollection()
         registerOnForgetHandler { listOf(currentCardId!!) }
         previousCardId = savedInstanceState?.getLongOrNull(KEY_PREVIOUS_CARD_ID)
+
+        soundFeedback = ReviewerSoundFeedback(this)
+        stealthController =
+            StealthSessionController(
+                activity = this,
+                allowFaceDownMonitor = true,
+                host =
+                    object : StealthSessionController.Host {
+                        override fun isStudyingActive(): Boolean = !automaticAnswer.isDisabled || isCardMediaPlaying()
+
+                        override fun isShowingAnswer(): Boolean = isDisplayingAnswer
+
+                        override fun onStealthVolumeCommand(command: StealthVolumeKeyHandler.VolumeCommand) {
+                            when (command) {
+                                StealthVolumeKeyHandler.VolumeCommand.SHOW_ANSWER ->
+                                    executeCommand(ViewerCommand.SHOW_ANSWER)
+                                StealthVolumeKeyHandler.VolumeCommand.ANSWER_GOOD ->
+                                    executeCommand(ViewerCommand.ANSWER_GOOD)
+                                StealthVolumeKeyHandler.VolumeCommand.ANSWER_AGAIN ->
+                                    executeCommand(ViewerCommand.ANSWER_AGAIN)
+                                StealthVolumeKeyHandler.VolumeCommand.TOGGLE_AUTO_ADVANCE ->
+                                    executeCommand(ViewerCommand.TOGGLE_AUTO_ADVANCE)
+                                StealthVolumeKeyHandler.VolumeCommand.UNDO ->
+                                    executeCommand(ViewerCommand.UNDO)
+                                StealthVolumeKeyHandler.VolumeCommand.REPLAY_MEDIA ->
+                                    executeCommand(ViewerCommand.PLAY_MEDIA)
+                            }
+                        }
+
+                        override fun onStopStudyFromStealthEvent(fromDisconnect: Boolean) {
+                            stopLegacyStealthStudy(getString(R.string.stealth_eyewear_paused_snackbar))
+                        }
+
+                        override fun onFaceDownLiftLockTriggered() {
+                            stopLegacyStealthStudy(null)
+                        }
+                    },
+            )
     }
 
     override fun onPause() {
+        stealthController?.onPause()
         answerTimer.pause()
         super.onPause()
     }
@@ -323,9 +374,29 @@ open class Reviewer :
             else -> launchCatchingTask { answerTimer.resume() }
         }
         super.onResume()
+        stealthController?.onResume()
         if (typeAnswer?.autoFocusEditText() == true) {
             answerField?.focusWithKeyboard()
         }
+    }
+
+    override fun onDestroy() {
+        stealthController?.onDestroy()
+        stealthController = null
+        soundFeedback?.release()
+        soundFeedback = null
+        super.onDestroy()
+    }
+
+    override fun onManualReviewInteraction() {
+        consecutiveAutoAnsweredCount = 0
+        pendingAutoAdvanceCardAction = false
+    }
+
+    override suspend fun onAfterBuryCard() {
+        val fromAuto = pendingAutoAdvanceCardAction
+        pendingAutoAdvanceCardAction = false
+        handleLegacyDeadManAfterAutoAction(fromAuto, needsRedraw = true)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -947,6 +1018,10 @@ open class Reviewer :
             R.id.user_action_8 -> userAction(8)
             R.id.user_action_9 -> userAction(9)
             R.id.action_kiosk_mode -> KioskStatusDialogFragment.show(supportFragmentManager)
+            R.id.action_stealth_study ->
+                StealthStudySettingsDialogFragment.show(supportFragmentManager) { mode ->
+                    stealthController?.setScreenMode(mode)
+                }
             else -> {
                 return super.onOptionsItemSelected(item)
             }
@@ -1458,6 +1533,13 @@ open class Reviewer :
 
     private fun isFlagItem(menuItem: MenuItem): Boolean = flagItemIds.contains(menuItem.itemId)
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!answerFieldIsFocused() && stealthController?.dispatchKeyEvent(event) == true) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
@@ -1518,7 +1600,13 @@ open class Reviewer :
     override fun automaticShowQuestion(action: AutomaticAnswerAction) {
         // explicitly do not call super
         if (easeButton1!!.canPerformClick) {
-            action.execute(this)
+            isExecutingAutoAdvanceAction = true
+            pendingAutoAdvanceCardAction = action != AutomaticAnswerAction.SHOW_REMINDER
+            try {
+                action.execute(this)
+            } finally {
+                isExecutingAutoAdvanceAction = false
+            }
         }
     }
 
@@ -1626,6 +1714,8 @@ open class Reviewer :
      * @param rating The user's rating for the card
      */
     override suspend fun answerCardInner(rating: Rating) {
+        val fromAuto = pendingAutoAdvanceCardAction
+        pendingAutoAdvanceCardAction = false
         val state = queueState!!
         val cardId = currentCard!!.id
         Timber.d("answerCardInner: $cardId $rating")
@@ -1635,10 +1725,11 @@ open class Reviewer :
                 wasLeech = sched.stateIsLeech(state.states.again)
             }
         }.also {
+            soundFeedback?.playAnswerFeedback(rating)
             previousCardId = cardId
             val rewardUpdate = KioskManager.onCardsReviewed(this)
             StudyNudgeManager.onCardReviewed(this, count = 1, deckId = currentCard?.did)
-            if (rewardUpdate != null && rewardUpdate.grantedMinutes > 0) {
+            if (rewardUpdate != null && rewardUpdate.grantedMinutes > 0 && stealthController?.isOverlayShowing() != true) {
                 val message =
                     getString(
                         R.string.kiosk_reward_earned_snackbar,
@@ -1659,8 +1750,14 @@ open class Reviewer :
                     } else {
                         resources.getString(R.string.leech_notification)
                     }
-                showSnackbar(leechMessage, Snackbar.LENGTH_SHORT)
+                if (stealthController?.isOverlayShowing() != true) {
+                    showSnackbar(leechMessage, Snackbar.LENGTH_SHORT)
+                }
             }
+        }
+
+        if (handleLegacyDeadManAfterAutoAction(fromAuto, needsRedraw = false)) {
+            return
         }
 
         // showing the timebox reached dialog if the timebox is reached
@@ -1700,7 +1797,11 @@ open class Reviewer :
         // show timer, if activated in the deck's preferences
         answerTimer.setupForCard(getColUnsafe, currentCard!!)
         delayedHide(100)
+        if (!suppressNextAutoplay) {
+            soundFeedback?.playCardSideEarSign(isAnswer = false)
+        }
         super.displayCardQuestion()
+        stealthController?.syncPlaybackState()
     }
 
     @VisibleForTesting
@@ -1718,6 +1819,8 @@ open class Reviewer :
             answerTimer.pause()
         }
         super.displayCardAnswer()
+        soundFeedback?.playCardSideEarSign(isAnswer = true)
+        stealthController?.syncPlaybackState()
     }
 
     private fun runStateMutationHook() {
@@ -1787,6 +1890,9 @@ open class Reviewer :
         which: ViewerCommand,
         fromGesture: Gesture?,
     ): Boolean {
+        if (!isExecutingAutoAdvanceAction && isManualReviewProgressCommand(which)) {
+            onManualReviewInteraction()
+        }
         when (which) {
             ViewerCommand.TOGGLE_FLAG_RED -> {
                 toggleFlag(Flag.RED)
@@ -1848,6 +1954,21 @@ open class Reviewer :
                 toggleAutoAdvance()
                 return true
             }
+            ViewerCommand.TOGGLE_STEALTH_BLACKOUT -> {
+                stealthController?.toggleManualBlackout()
+                return true
+            }
+            ViewerCommand.TOGGLE_BOSS_KEY -> {
+                stealthController?.toggleBossKey()
+                return true
+            }
+            ViewerCommand.LOCK_DEVICE -> {
+                autoAdvanceMode = StealthStudyManager.AutoAdvanceMode.OFF
+                onManualReviewInteraction()
+                val handled = super.executeCommand(which, fromGesture)
+                stealthController?.syncPlaybackState()
+                return handled
+            }
             ViewerCommand.USER_ACTION_1 -> {
                 userAction(1)
                 return true
@@ -1887,6 +2008,46 @@ open class Reviewer :
             else -> return super.executeCommand(which, fromGesture)
         }
     }
+
+    private fun isManualReviewProgressCommand(which: ViewerCommand): Boolean =
+        when (which) {
+            ViewerCommand.SHOW_ANSWER,
+            ViewerCommand.ANSWER_AGAIN,
+            ViewerCommand.ANSWER_HARD,
+            ViewerCommand.ANSWER_GOOD,
+            ViewerCommand.ANSWER_EASY,
+            ViewerCommand.BURY_CARD,
+            ViewerCommand.BURY_NOTE,
+            ViewerCommand.SUSPEND_CARD,
+            ViewerCommand.SUSPEND_NOTE,
+            ViewerCommand.UNDO,
+            ViewerCommand.REDO,
+            ViewerCommand.MARK,
+            ViewerCommand.EDIT,
+            ViewerCommand.TAG,
+            ViewerCommand.DELETE,
+            ViewerCommand.PLAY_MEDIA,
+            ViewerCommand.PLAY_ANSWER_MEDIA,
+            ViewerCommand.UNSET_FLAG,
+            ViewerCommand.TOGGLE_FLAG_RED,
+            ViewerCommand.TOGGLE_FLAG_ORANGE,
+            ViewerCommand.TOGGLE_FLAG_GREEN,
+            ViewerCommand.TOGGLE_FLAG_BLUE,
+            ViewerCommand.TOGGLE_FLAG_PINK,
+            ViewerCommand.TOGGLE_FLAG_TURQUOISE,
+            ViewerCommand.TOGGLE_FLAG_PURPLE,
+            ViewerCommand.USER_ACTION_1,
+            ViewerCommand.USER_ACTION_2,
+            ViewerCommand.USER_ACTION_3,
+            ViewerCommand.USER_ACTION_4,
+            ViewerCommand.USER_ACTION_5,
+            ViewerCommand.USER_ACTION_6,
+            ViewerCommand.USER_ACTION_7,
+            ViewerCommand.USER_ACTION_8,
+            ViewerCommand.USER_ACTION_9,
+            -> true
+            else -> false
+        }
 
     @Retention(AnnotationRetention.SOURCE)
     @IntDef(1, 2, 3, 4, 5, 6, 7, 8, 9)
@@ -2111,18 +2272,114 @@ open class Reviewer :
     }
 
     private fun toggleAutoAdvance() {
-        if (automaticAnswer.isDisabled) {
-            Timber.i("Re-enabling auto advance")
+        val settings = StealthStudyManager.getSettings(this)
+        val currentMode =
+            when {
+                automaticAnswer.isDisabled -> StealthStudyManager.AutoAdvanceMode.OFF
+                autoAdvanceMode == StealthStudyManager.AutoAdvanceMode.OFF ->
+                    StealthStudyManager.AutoAdvanceMode.NORMAL
+                else -> autoAdvanceMode
+            }
+        val nextMode = currentMode.next(settings.deadManEnabled)
+        if (nextMode.isEnabled && StealthStudyManager.shouldBlockSpeakerAudio(this)) {
+            automaticAnswer.disable()
+            autoAdvanceMode = StealthStudyManager.AutoAdvanceMode.OFF
+            launchCatchingTask {
+                stopCardMediaPlayer()
+            }
+            if (stealthController?.isOverlayShowing() != true) {
+                showSnackbar(getString(R.string.stealth_bt_blocked_snackbar))
+            }
+            stealthController?.syncPlaybackState()
+            return
+        }
+
+        consecutiveAutoAnsweredCount = 0
+        pendingAutoAdvanceCardAction = false
+        autoAdvanceMode = nextMode
+        if (nextMode.isEnabled) {
+            Timber.i("Enabling legacy auto advance (%s)", nextMode)
             automaticAnswer.reEnable(isDisplayingAnswer)
-            showSnackbar(TR.actionsAutoAdvanceActivated())
         } else {
-            Timber.i("Disabling auto advance")
+            Timber.i("Disabling legacy auto advance")
             automaticAnswer.disable()
             launchCatchingTask {
                 stopCardMediaPlayer()
             }
-            showSnackbar(TR.actionsAutoAdvanceDeactivated())
         }
+        soundFeedback?.playAutoAdvanceModeChanged(nextMode)
+        stealthController?.syncPlaybackState()
+        if (stealthController?.isOverlayShowing() != true) {
+            val message =
+                when (nextMode) {
+                    StealthStudyManager.AutoAdvanceMode.DEAD_MAN ->
+                        getString(R.string.stealth_aa_dead_man_activated, settings.deadManLimitCards)
+                    StealthStudyManager.AutoAdvanceMode.NORMAL ->
+                        if (settings.deadManEnabled) {
+                            getString(R.string.stealth_aa_normal_activated)
+                        } else {
+                            TR.actionsAutoAdvanceActivated()
+                        }
+                    StealthStudyManager.AutoAdvanceMode.OFF ->
+                        TR.actionsAutoAdvanceDeactivated()
+                }
+            showSnackbar(message)
+        }
+    }
+
+    private fun stopLegacyStealthStudy(reasonMessage: String?) {
+        consecutiveAutoAnsweredCount = 0
+        pendingAutoAdvanceCardAction = false
+        val wasEnabled = !automaticAnswer.isDisabled || autoAdvanceMode != StealthStudyManager.AutoAdvanceMode.OFF
+        automaticAnswer.disable()
+        autoAdvanceMode = StealthStudyManager.AutoAdvanceMode.OFF
+        launchCatchingTask {
+            stopCardMediaPlayer()
+        }
+        if (wasEnabled && reasonMessage != null && stealthController?.isOverlayShowing() != true) {
+            showSnackbar(reasonMessage)
+        }
+        stealthController?.syncPlaybackState()
+    }
+
+    private suspend fun handleLegacyDeadManAfterAutoAction(
+        fromAutoAdvance: Boolean,
+        needsRedraw: Boolean,
+    ): Boolean {
+        if (!fromAutoAdvance) {
+            consecutiveAutoAnsweredCount = 0
+            return false
+        }
+        if (autoAdvanceMode != StealthStudyManager.AutoAdvanceMode.DEAD_MAN) {
+            return false
+        }
+        val settings = StealthStudyManager.getSettings(this)
+        if (!settings.deadManEnabled) {
+            return false
+        }
+        consecutiveAutoAnsweredCount += 1
+        if (consecutiveAutoAnsweredCount < settings.deadManLimitCards) {
+            return false
+        }
+
+        val countToUndo = consecutiveAutoAnsweredCount
+        consecutiveAutoAnsweredCount = 0
+        pendingAutoAdvanceCardAction = false
+        automaticAnswer.disable()
+        autoAdvanceMode = StealthStudyManager.AutoAdvanceMode.OFF
+        stopCardMediaPlayer()
+        suppressNextAutoplay = true
+
+        val undoneCount = tryUndoMultiple(countToUndo, handler = this)
+        soundFeedback?.playDeadManTriggered()
+        if (stealthController?.isOverlayShowing() != true) {
+            showSnackbar(getString(R.string.stealth_dead_man_triggered_snackbar, undoneCount))
+        }
+        stealthController?.syncPlaybackState()
+        if (needsRedraw) {
+            updateCardAndRedraw()
+        }
+        return true
     }
 
     override val currentCardId: CardId?

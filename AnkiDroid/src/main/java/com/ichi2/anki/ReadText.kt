@@ -35,6 +35,7 @@ import com.ichi2.anki.libanki.TTSTag
 import com.ichi2.anki.provider.pureAnswer
 import com.ichi2.anki.reviewer.CardSide
 import com.ichi2.anki.snackbar.showSnackbar
+import com.ichi2.anki.stealth.StealthStudyManager
 import com.ichi2.anki.utils.openUrl
 import com.ichi2.utils.message
 import com.ichi2.utils.positiveButton
@@ -72,11 +73,17 @@ object ReadText {
         loc: String,
         queueMode: Int,
     ) {
+        val viewerContext = flashCardViewer.get() ?: return
+        if (StealthStudyManager.shouldBlockSpeakerAudio(viewerContext)) {
+            Timber.d("Blocking legacy TTS playback because no Bluetooth/external audio device is connected")
+            return
+        }
+        StealthStudyManager.enforceVolumeCapIfNeeded(viewerContext)
         val result = textToSpeech!!.setLanguage(LanguageUtils.localeFromStringIgnoringScriptAndExtensions(loc))
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             showThemedToast(
-                flashCardViewer.get()!!,
-                flashCardViewer.get()!!.getString(R.string.no_tts_available_message) +
+                viewerContext,
+                viewerContext.getString(R.string.no_tts_available_message) +
                     " (" + loc + ")",
                 false,
             )
@@ -85,6 +92,12 @@ object ReadText {
             if (textToSpeech!!.isSpeaking && queueMode == TextToSpeech.QUEUE_FLUSH) {
                 Timber.d("tts engine appears to be busy... clearing queue")
                 stopTts()
+            }
+            val pan = StealthStudyManager.getCardTtsPan(viewerContext)
+            if (pan == 0f) {
+                ttsParams.remove(TextToSpeech.Engine.KEY_PARAM_PAN)
+            } else {
+                ttsParams.putFloat(TextToSpeech.Engine.KEY_PARAM_PAN, pan)
             }
             Timber.d("tts text '%s' to be played for locale (%s)", text, loc)
             textToSpeech!!.speak(textToSpeak, queueMode, ttsParams, "stringId")

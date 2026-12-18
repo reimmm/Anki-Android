@@ -55,6 +55,15 @@ class StudyNudgeOverlayActivity :
     override val baseSnackbarBuilder: SnackbarBuilder
         get() = (supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? BaseSnackbarBuilderProvider)?.baseSnackbarBuilder ?: {}
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val fragment = supportFragmentManager.findFragmentByTag(FRAGMENT_TAG)
+        return if (fragment is DispatchKeyEventListener) {
+            fragment.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+        } else {
+            super.dispatchKeyEvent(event)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!ensureStorageIsReady()) {
@@ -175,15 +184,6 @@ class StudyNudgeOverlayActivity :
             StudyNudgeManager.dismissActiveSession(this, completedDueToDeckEmpty = true)
         }
         super.onDestroy()
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val fragment = supportFragmentManager.findFragmentByTag(FRAGMENT_TAG)
-        return if (fragment is DispatchKeyEventListener) {
-            fragment.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
-        } else {
-            super.dispatchKeyEvent(event)
-        }
     }
 
     private fun observeActiveSession() {

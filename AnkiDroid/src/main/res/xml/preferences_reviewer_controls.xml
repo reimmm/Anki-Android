@@ -283,6 +283,16 @@
             android:title="@string/lock_device"
             android:icon="@drawable/ic_baseline_lock_24"
             />
+        <com.ichi2.preferences.ReviewerControlPreference
+            android:key="@string/stealth_blackout_command_key"
+            android:title="@string/toggle_stealth_blackout"
+            android:icon="@drawable/ic_hide"
+            />
+        <com.ichi2.preferences.ReviewerControlPreference
+            android:key="@string/boss_key_command_key"
+            android:title="@string/toggle_boss_key"
+            android:icon="@drawable/ic_running_clock"
+            />
     </PreferenceCategory>
 
     <com.ichi2.anki.preferences.ExtendedPreferenceCategory

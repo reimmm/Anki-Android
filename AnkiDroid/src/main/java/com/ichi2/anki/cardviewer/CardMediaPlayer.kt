@@ -22,6 +22,7 @@ import com.ichi2.anki.libanki.SoundOrVideoTag
 import com.ichi2.anki.libanki.TTSTag
 import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.reviewer.CardSide
+import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -165,6 +166,11 @@ class CardMediaPlayer : Closeable {
 
     suspend fun playAllForSide(cardSide: CardSide) {
         if (!isEnabled) return
+        if (runCatching { StealthStudyManager.shouldBlockSpeakerAudio(appContext) }.getOrDefault(false)) {
+            Timber.d("Blocking CardMediaPlayer playback because no Bluetooth/external audio device is connected")
+            return
+        }
+        runCatching { StealthStudyManager.enforceVolumeCapIfNeeded(appContext) }
         playAvTagsJob =
             playbackMutex.withLock {
                 playAvTagsJob?.cancelAndJoin()
@@ -178,6 +184,11 @@ class CardMediaPlayer : Closeable {
 
     suspend fun playOne(tag: AvTag) {
         if (!isEnabled) return
+        if (runCatching { StealthStudyManager.shouldBlockSpeakerAudio(appContext) }.getOrDefault(false)) {
+            Timber.d("Blocking CardMediaPlayer single playback because no Bluetooth/external audio device is connected")
+            return
+        }
+        runCatching { StealthStudyManager.enforceVolumeCapIfNeeded(appContext) }
 
         suspend fun play(tag: AvTag) = play(tag, isAutomaticPlayback = false)
 

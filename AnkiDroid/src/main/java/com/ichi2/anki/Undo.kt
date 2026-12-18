@@ -64,6 +64,51 @@ suspend fun tryUndo(): String {
     }
 }
 
+suspend fun tryUndoMultiple(
+    count: Int,
+    handler: Any? = null,
+): Int {
+    if (count <= 0) return 0
+    var undoneCount = 0
+    var totalRevlogDelta = 0
+    repeat(count) {
+        var stepRevlogDelta = 0
+        val changes =
+            undoableOp(handler = handler) {
+                if (undoAvailable()) {
+                    val cutoff = TimeManager.time.intTimeMS() - KIOSK_REVLOG_LOOKBACK_MS
+                    val before =
+                        db.queryScalar(
+                            "SELECT COUNT(*) FROM revlog WHERE id >= ? AND ease > 0 AND type IN (0, 1, 2, 3)",
+                            cutoff,
+                        )
+                    val result = undo()
+                    val after =
+                        db.queryScalar(
+                            "SELECT COUNT(*) FROM revlog WHERE id >= ? AND ease > 0 AND type IN (0, 1, 2, 3)",
+                            cutoff,
+                        )
+                    stepRevlogDelta = after - before
+                    result
+                } else {
+                    OpChangesAfterUndo.getDefaultInstance()
+                }
+            }
+        if (changes.operation.isEmpty()) {
+            if (totalRevlogDelta < 0) {
+                KioskManager.onReviewsReverted(appContext, -totalRevlogDelta)
+            }
+            return undoneCount
+        }
+        undoneCount++
+        totalRevlogDelta += stepRevlogDelta
+    }
+    if (totalRevlogDelta < 0) {
+        KioskManager.onReviewsReverted(appContext, -totalRevlogDelta)
+    }
+    return undoneCount
+}
+
 suspend fun tryRedo(): String {
     var revlogDelta = 0
     val changes =

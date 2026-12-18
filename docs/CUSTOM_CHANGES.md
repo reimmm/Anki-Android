@@ -190,6 +190,32 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 
 ---
 
+### 3.11 ステルス学習 & デジタルアシスタント連携（HUAWEI Eyewear × 8BitDo / 電池切れ対策）
+
+HUAWEI Eyewear（オープンイヤー型イヤホン＋つるスワイプ/長押し操作）と 8BitDo コントローラー、およびコントローラー電池切れ時のポケット運用に最適化したステルス学習機能群を追加しています（学習画面「⋮」→「ステルス学習」または Kiosk 画面から設定可能）。
+
+1. **3段階 Auto Advance + 無応答デッドマンスイッチ＆自動 Undo（`ReviewerViewModel`, `Reviewer`, `StealthStudyManager`）**:
+   - Auto Advance トグル操作が **1回目: デッドマンスイッチ付き ON → 2回目: 通常 Auto Advance ON → 3回目: OFF** の 3 段階で循環します。
+   - 無応答のまま自動回答・自動保留が連続 **N 枚**（1〜50枚・デフォルト 5枚）に達すると Auto Advance と音声再生を即座に停止し、直前の N 枚を自動 Undo（FSRS 崩壊防止・巻き戻し時の自動音声再生抑止）して専用停止サインを鳴らします。手動操作を行うとカウントがリセットされます。
+2. **左右ステレオ・パンニング耳サイン & 片耳専用モード（`ReviewerSoundFeedback`, `SoundTagPlayer`, `AndroidTtsPlayer`, `ReadText`）**:
+   - 音漏れの少ない極短モノラルクリック WAV（`sound_earsign_*.wav` 8種）を生成し、**左耳 = 問題表示／Again／Hard／Auto Advance OFF**、**右耳 = 回答表示／Good／Easy／Auto Advance ON** へパンニングします。
+   - 設定で **「常に左耳のみ」「常に右耳のみ」** を選ぶと、耳サインだけでなくカード内 `[sound:...]` 音声・TTS 読み上げ（`KEY_PARAM_PAN`）も片耳出力に固定でき、従来の「柔らかいマリンバ」や「無音」への切替にも対応します。
+3. **デジタルアシスタント統合（`StealthVoiceInteractionService`, `StealthVoiceInteractionSessionService`, `StealthRecognitionService`, `StealthAssistActivity`）**:
+   - Android のデフォルトデジタルアシスタントアプリに登録可能で、HUAWEI Eyewear のつる長押し音声アシスタント起動や端末の電源ボタン長押しから Bluetooth HFP SCO を即座に解放し、**学習画面が表示中なら Auto Advance 切替、未起動なら最後に勉強したデッキを即起動** します。
+4. **音漏れ防止安全ガード（`StealthStudyManager`, `CardMediaPlayer`, `ReadText`, `StealthSessionController`）**:
+   - **Bluetooth／イヤホン未接続ブロック**: 外部オーディオ出力が未接続のときはカード音声・TTS・効果音再生および Auto Advance 開始をブロックします。
+   - **切断時緊急停止 & 音量上限ガード**: `ACTION_AUDIO_BECOMING_NOISY` および `AudioDeviceCallback` でイヤホン切断を検知すると即停止し、`Settings.System.CONTENT_URI` 監視により学習中のメディア音量を指定上限（%・デフォルト 40%）以下に抑制します。
+5. **HUAWEI Eyewear 取り外し停止専用 `MediaSession`（`StealthMediaSessionController`, `CardAudioFocusManager`）**:
+   - 学習中のみアクティブな `MediaSessionCompat` と AudioFocus 喪失リスナーを張り、メガネ取り外しや割り込み等で一時停止すると Auto Advance とメディアを停止し、`onPlay()`／再生再開コマンドは無視して再装着での勝手な再開を防ぎます。
+6. **OLED 真っ暗ブラックアウト & スマホ本体「音量＋／－」乗っ取り（`StealthOverlayView`, `StealthVolumeKeyHandler`）**:
+   - 画面輝度 `0.01f`＋真っ黒オーバーレイ＋システムバー非表示で画面消灯同然の状態を保ちつつハードキー操作を受け付けます（画面 4 連続タップで解除）。
+   - スマホ本体の物理「音量＋／－」ボタンのみ（`!device.isExternal` 等で Eyewear スワイプ音量や外部コントローラーを除外）を **＋短押し = Show / Good、＋長押し = AA 3段階切替、−短押し = Show / Again、−長押し = Undo / メディア再再生** に割り当てます。
+7. **伏せ置きステルス黒画面（上向け即ロック）& 擬装 Boss-Key 画面（`StealthFaceDownMonitor`, `StealthOverlayView`）**:
+   - 端末を机などに伏せると自動で OLED 黒画面に移行し、手首を返して上に向けると即座に学習を停止して Android 画面をロック（`GLOBAL_ACTION_LOCK_SCREEN`：時計を見た振りができる擬装動作）します。
+   - **Boss-Key 擬装画面** は **AOD 風デジタル時計**（日時長押しまたは4連続タップで復帰）と **実際に計算できる電卓**（`C` または `=` 長押しで復帰）を選択できます。
+
+---
+
 ## 4. 追加された設定・コントロール・エントリ一覧
 
 | 種別 | 場所 | 名称（日本語 / 英語） | Preference Key / ID | デフォルト |
@@ -198,9 +224,13 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | 設定スイッチ | `設定 > 復習` | 学習中は背景音楽の音量を下げ続ける / `Duck background music while studying` | `duckBackgroundAudio` | `true` |
 | コントロール | `設定 > コントロール > メディア` | 回答のメディアを再再生 / `Replay answer media` | `binding_PLAY_ANSWER_MEDIA` | 割り当てなし |
 | コントロール | `設定 > コントロール > その他` | Android 画面をロック / `Lock Android screen` | `binding_LOCK_DEVICE` | 割り当てなし |
+| コントロール | `設定 > コントロール > その他` | OLED 真っ暗ブラックアウト切替 / `Toggle OLED blackout` | `binding_TOGGLE_STEALTH_BLACKOUT` | 割り当てなし |
+| コントロール | `設定 > コントロール > その他` | Boss-Key 擬装画面切替 / `Toggle Boss-Key screen` | `binding_TOGGLE_BOSS_KEY` | 割り当てなし |
 | メニュー | デッキ一覧 / 学習画面 右上「⋮」 | Kiosk モード / `Kiosk mode` | `R.id.action_kiosk_mode` | — |
+| メニュー | デッキ一覧 / 学習画面 右上「⋮」 | ステルス学習 / `Stealth study` | `R.id.action_stealth_study` | — |
+| OS 連携 | Android 設定 > デジタルアシスタント | デジタルアシスタント起動（`VoiceInteractionService` / `ACTION_ASSIST`） | `StealthVoiceInteractionService` / `StealthAssistActivity` | — |
 | ビルド設定 | `gradle.properties` | Kiosk 自由時間の必要カード数 / 付与分数 | `kioskRewardCards` / `kioskRewardMinutes` | `100` / `10` |
-| Broadcast | 学習画面表示中のみ | Auto Advance ON/OFF トグル | `com.ichi2.anki.TOGGLE_AUTO_ADVANCE` | — |
+| Broadcast | 学習画面表示中のみ | Auto Advance ON/OFF・3段階トグル | `com.ichi2.anki.TOGGLE_AUTO_ADVANCE` | — |
 
 ---
 
@@ -209,13 +239,14 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | レイヤー | 変更・追加ファイル |
 | :--- | :--- |
 | **ビルド・依存関係** | `gradle.properties`, `gradle/libs.versions.toml`, `AnkiDroid/build.gradle` |
-| **マニフェスト・Device Admin・Accessibility** | `AnkiDroid/src/main/AndroidManifest.xml`, `AnkiDroid/src/amazon/AndroidManifest.xml`, `AnkiDroid/src/main/res/xml/device_admin_kiosk.xml`, `AnkiDroid/src/main/res/xml/kiosk_accessibility_service.xml` |
-| **Kiosk パッケージ（新規）** | `AnkiDroid/src/main/java/com/ichi2/anki/kiosk/` 配下 13 ファイル（`KioskManager.kt`, `KioskQrScannerActivity.kt`, `KioskQrDecoder.kt`, `KioskStatusDialogFragment.kt`, `KioskBreakTimerService.kt`, `KioskHomeActivity.kt`, `KioskDeviceAdminReceiver.kt`, `KioskBootReceiver.kt`, `KioskAccessibilityService.kt`, `KioskControllerUnlockManager.kt`, `KioskControllerUnlockActivity.kt`, `KioskSelfUpdater.kt`, `KioskSelfUpdateReceiver.kt`） |
+| **マニフェスト・権限・サービス定義** | `AnkiDroid/src/main/AndroidManifest.xml`, `AnkiDroid/src/amazon/AndroidManifest.xml`, `AnkiDroid/src/main/res/xml/device_admin_kiosk.xml`, `AnkiDroid/src/main/res/xml/kiosk_accessibility_service.xml`, `AnkiDroid/src/main/res/xml/stealth_voice_interaction_service.xml`, `AnkiDroid/src/main/res/xml/stealth_recognition_service.xml` |
+| **Kiosk / ナッジパッケージ（新規）** | `AnkiDroid/src/main/java/com/ichi2/anki/kiosk/` 配下 17 ファイル（`KioskManager.kt`, `KioskQrScannerActivity.kt`, `KioskQrDecoder.kt`, `KioskStatusDialogFragment.kt`, `KioskBreakTimerService.kt`, `KioskHomeActivity.kt`, `KioskDeviceAdminReceiver.kt`, `KioskBootReceiver.kt`, `KioskAccessibilityService.kt`, `KioskControllerUnlockManager.kt`, `KioskControllerUnlockActivity.kt`, `KioskSelfUpdater.kt`, `KioskSelfUpdateReceiver.kt`, `StudyNudgeManager.kt`, `StudyNudgeOverlayActivity.kt`, `StudyNudgeReminderReceiver.kt`, `StudyNudgeSettingsDialogFragment.kt`） |
+| **ステルス学習パッケージ（新規）** | `AnkiDroid/src/main/java/com/ichi2/anki/stealth/` 配下 11 ファイル（`StealthStudyManager.kt`, `StealthSessionController.kt`, `StealthOverlayView.kt`, `StealthVolumeKeyHandler.kt`, `StealthFaceDownMonitor.kt`, `StealthMediaSessionController.kt`, `StealthVoiceInteractionService.kt`, `StealthVoiceInteractionSessionService.kt`, `StealthRecognitionService.kt`, `StealthAssistActivity.kt`, `StealthStudySettingsDialogFragment.kt`） |
 | **新学習画面（Reviewer UI / VM）** | `ReviewerFragment.kt`, `ReviewerViewModel.kt`, `ReviewerSoundFeedback.kt`（新規）, `AutoAdvance.kt`, `AutoAdvanceSettings.kt`, `ReviewerMenuView.kt`, `ViewerAction.kt` |
-| **旧学習画面・共通メディア** | `AbstractFlashcardViewer.kt`, `Reviewer.kt`, `AutomaticAnswer.kt`, `ViewerCommand.kt`, `CardAudioFocusManager.kt`（新規）, `CardMediaPlayer.kt`, `SoundTagPlayer.kt`, `CardViewerFragment.kt`, `CardViewerViewModel.kt` |
+| **旧学習画面・共通メディア・TTS** | `AbstractFlashcardViewer.kt`, `Reviewer.kt`, `AutomaticAnswer.kt`, `ViewerCommand.kt`, `CardAudioFocusManager.kt`（新規）, `CardMediaPlayer.kt`, `SoundTagPlayer.kt`, `AndroidTtsPlayer.kt`, `ReadText.kt`, `CardViewerFragment.kt`, `CardViewerViewModel.kt` |
 | **アプリ共通・同期・Provider** | `AnkiActivity.kt`, `DeckPicker.kt`, `Sync.kt`, `Undo.kt`, `IntentHandler.kt`, `NotificationChannel.kt`, `ManageSpaceActivity.kt`, `CardContentProvider.kt`, `Prefs.kt`, `AnalyticsConstants.kt` |
-| **リソース（文字列・設定・音）** | `res/values/02-strings.xml`, `res/values-ja/02-strings.xml`, `res/values/10-preferences.xml`, `res/values-ja/10-preferences.xml`, `res/values/ids.xml`, `res/values/preferences.xml`, `res/xml/preferences_reviewer.xml`, `res/xml/preferences_reviewer_controls.xml`, `res/xml/preferences_reviewing.xml`, `res/menu/deck_picker.xml`, `res/menu/reviewer.xml`, `res/raw/sound_feedback_*.wav`（6種） |
-| **単体テスト** | `KioskManagerTest.kt`, `KioskQrDecoderTest.kt`, `KioskSelfUpdaterTest.kt`, `KioskControllerUnlockManagerTest.kt`, `ReviewerViewModelTest.kt`, `ReviewerTest.kt`, `ReviewerFragmentTest.kt`, `ReviewerSoundFeedbackTest.kt`, `AutoAdvanceTest.kt`, `AutomaticAnswerTest.kt`, `CardAudioFocusManagerTest.kt`, `CardContentProviderTest.kt`, `ViewerCommandTest.kt` |
+| **リソース（文字列・設定・音）** | `res/values/02-strings.xml`, `res/values-ja/02-strings.xml`, `res/values/10-preferences.xml`, `res/values-ja/10-preferences.xml`, `res/values/ids.xml`, `res/values/preferences.xml`, `res/xml/preferences_reviewer.xml`, `res/xml/preferences_reviewer_controls.xml`, `res/xml/preferences_reviewing.xml`, `res/menu/deck_picker.xml`, `res/menu/reviewer.xml`, `res/raw/sound_feedback_*.wav`（6種）, `res/raw/sound_earsign_*.wav`（8種） |
+| **単体テスト** | `StealthStudyTest.kt`, `StudyNudgeManagerTest.kt`, `KioskManagerTest.kt`, `KioskQrDecoderTest.kt`, `KioskSelfUpdaterTest.kt`, `KioskControllerUnlockManagerTest.kt`, `ReviewerViewModelTest.kt`, `ReviewerTest.kt`, `ReviewerFragmentTest.kt`, `ReviewerSoundFeedbackTest.kt`, `AutoAdvanceTest.kt`, `AutomaticAnswerTest.kt`, `CardAudioFocusManagerTest.kt`, `CardContentProviderTest.kt`, `ViewerCommandTest.kt` |
 
 ---
 
@@ -246,6 +277,8 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | `8b875a47d6` | 2026-12-01 | `feat(reviewer): add Lock Android screen shortcut stopping media playback` |
 | `c00af4ed83` | 2026-12-01 | `feat(kiosk): allow setting reward cards and break minutes when locking via QR` |
 | `621910814d` | 2026-12-01 | `chore(build): bump versionCode to 22503307 (arm64-v8a: 322503307) and versionName to 2.25.3-aa.7` |
+| `7fd793680f` | 2026-12-04 | `feat(kiosk): add self-updater, biometric-friendly lock, and controller unlock` |
+| `7eca731b6e` | 2026-12-08 | `feat(kiosk): add gentle overlay study nudges and idle reminder notifications` |
 
 ### 6.2 GitHub Releases
 
@@ -258,4 +291,8 @@ ADB の Device Owner（`LockTask`）権限を利用して、端末で **AnkiDroi
 | [`v2.25.3-aa.5`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.5) | `8b875a47d6` | 「Android 画面をロック」ショートカット（音声・自動進行停止連動）追加 |
 | [`v2.25.3-aa.6`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.6) | `c00af4ed83` | QR ロック開始時のご褒美ルール（必要カード数・付与分数）設定ダイアログ追加 |
 | [`v2.25.3-aa.7`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.7) | `621910814d` | `versionCode` 引き上げ（`322503307`）・`versionName` 明示化（`2.25.3-aa.7`） |
-| [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8) | 最新 | 指紋対応画面ロック（Accessibility）・特定コントローラーによるロック解除＆最後のデッキ自動起動・GitHub/ローカル APK 自己アップデート追加 |
+| [`v2.25.3-aa.8`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.8) | `7fd793680f` | 指紋対応画面ロック（Accessibility）・特定コントローラーによるロック解除＆最後のデッキ自動起動・GitHub/ローカル APK 自己アップデート追加 |
+| [`v2.25.3-aa.9`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.9) | `7eca731b6e` | 学習ナッジ（スマホ解除時／アプリ起動時オーバーレイ学習 & 放置リマインダー通知）追加 |
+| [`v2.25.3-aa.10`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.10) | 最新 | ステルス学習＆デジタルアシスタント統合（3段階デッドマン AA+自動Undo、左右ステレオ/片耳耳サイン、Eyewear アシスタント起動、BT限定/音量キャップ、取り外し停止専用 MediaSession、OLED ブラックアウト+本体音量+/-操作、伏せ置き即ロック+Boss-Key 時計/電卓画面）追加 |
+
+Assisted-by: Antigravity

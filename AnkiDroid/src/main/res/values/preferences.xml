@@ -119,6 +119,8 @@
     <string name="play_media_command_key">binding_PLAY_MEDIA</string>
     <string name="play_answer_media_command_key">binding_PLAY_ANSWER_MEDIA</string>
     <string name="lock_device_command_key">binding_LOCK_DEVICE</string>
+    <string name="stealth_blackout_command_key">binding_TOGGLE_STEALTH_BLACKOUT</string>
+    <string name="boss_key_command_key">binding_TOGGLE_BOSS_KEY</string>
     <string name="abort_command_key">binding_EXIT</string>
     <string name="bury_note_command_key">binding_BURY_NOTE</string>
     <string name="suspend_note_command_key">binding_SUSPEND_NOTE</string>

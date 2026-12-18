@@ -13,10 +13,12 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC
 import androidx.media3.common.util.UnstableApi
 import com.ichi2.anki.CollectionManager.withCol
+import com.ichi2.anki.common.android.appContext
 import com.ichi2.anki.common.annotations.NeedsTest
 import com.ichi2.anki.ensureActive
 import com.ichi2.anki.libanki.SoundOrVideoTag
 import com.ichi2.anki.multimedia.getTagType
+import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import timber.log.Timber
@@ -114,7 +116,9 @@ class SoundTagPlayer(
 
             if (requestAudioFocus() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 continuation.ensureActive()
-                Timber.d("starting sound tag")
+                val (leftVol, rightVol) = StealthStudyManager.getCardMediaChannelVolumes(appContext)
+                setVolume(leftVol, rightVol)
+                Timber.d("starting sound tag (vol=%.1f/%.1f)", leftVol, rightVol)
                 start()
             } else {
                 Timber.d("unable to get audio focus, cancelling work")

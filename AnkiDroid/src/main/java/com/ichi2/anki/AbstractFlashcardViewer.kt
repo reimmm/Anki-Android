@@ -306,6 +306,14 @@ abstract class AbstractFlashcardViewer :
 
     private val appPermission by lazy { AppPermissions(this) { msg -> showSnackbar(msg) } }
 
+    protected var suppressNextAutoplay: Boolean = false
+
+    protected fun isCardMediaPlaying(): Boolean = ::cardMediaPlayer.isInitialized && cardMediaPlayer.isPlaying
+
+    protected open fun onManualReviewInteraction() {}
+
+    protected open suspend fun onAfterBuryCard() {}
+
     // ----------------------------------------------------------------------------
     // LISTENERS
     // ----------------------------------------------------------------------------
@@ -318,6 +326,7 @@ abstract class AbstractFlashcardViewer :
                 return@OnClickListener
             }
             lastClickTime = elapsedRealTime
+            onManualReviewInteraction()
             automaticAnswer.onShowAnswer()
             displayCardAnswer()
         }
@@ -423,6 +432,7 @@ abstract class AbstractFlashcardViewer :
                         view.isPressed = true
                     }
                     lastClickTime = elapsedRealTime
+                    onManualReviewInteraction()
                     automaticAnswer.onSelectEase()
                     when (view.id) {
                         R.id.flashcard_layout_ease1 -> {
@@ -1492,7 +1502,11 @@ abstract class AbstractFlashcardViewer :
         mediaCompletionGeneration++
         cardContent = content.html
         fillFlashcard()
-        playMedia(false) // Play media if appropriate
+        if (suppressNextAutoplay) {
+            suppressNextAutoplay = false
+        } else {
+            playMedia(false) // Play media if appropriate
+        }
     }
 
     /**
@@ -1670,7 +1684,7 @@ abstract class AbstractFlashcardViewer :
         invalidateOptionsMenu()
     }
 
-    fun buryCard(): Boolean {
+    open fun buryCard(): Boolean {
         launchCatchingTask {
             stopCardMediaPlayer()
             withProgress {
@@ -1679,6 +1693,7 @@ abstract class AbstractFlashcardViewer :
                 }
             }
             showSnackbar(R.string.card_buried, Reviewer.ACTION_SNACKBAR_TIME)
+            onAfterBuryCard()
         }
         return true
     }
@@ -1886,6 +1901,8 @@ abstract class AbstractFlashcardViewer :
             ViewerCommand.ADD_NOTE,
             ViewerCommand.RESCHEDULE_NOTE,
             ViewerCommand.TOGGLE_AUTO_ADVANCE,
+            ViewerCommand.TOGGLE_STEALTH_BLACKOUT,
+            ViewerCommand.TOGGLE_BOSS_KEY,
             ViewerCommand.USER_ACTION_1,
             ViewerCommand.USER_ACTION_2,
             ViewerCommand.USER_ACTION_3,

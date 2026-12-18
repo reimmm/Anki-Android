@@ -259,4 +259,9 @@
         android:title="@string/kiosk_mode"
         ankidroid:showAsAction="never"
         />
+    <item
+        android:id="@id/action_stealth_study"
+        android:title="@string/stealth_study_menu"
+        ankidroid:showAsAction="never"
+        />
 </menu>

@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package com.ichi2.anki.stealth
+
+import android.view.KeyEvent
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.cash.turbine.test
+import com.ichi2.anki.RobolectricTest
+import com.ichi2.anki.libanki.DeckConfig
+import com.ichi2.anki.preferences.reviewer.ViewerAction
+import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
+import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
+import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
+import com.ichi2.anki.stealth.StealthStudyManager.FeedbackStyle
+import com.ichi2.anki.stealth.StealthStudyManager.StealthScreenMode
+import com.ichi2.anki.stealth.StealthStudyManager.StealthSettings
+import com.ichi2.anki.stealth.StealthStudyManager.VolumeButtonsMode
+import com.ichi2.anki.stealth.StealthStudyManager.VolumeDownLongAction
+import com.ichi2.anki.stealth.StealthVolumeKeyHandler.VolumeCommand
+import com.ichi2.anki.ui.windows.reviewer.ReviewerViewModel
+import com.ichi2.anki.ui.windows.reviewer.autoadvance.AnswerAction
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
+import java.time.Duration
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+@RunWith(AndroidJUnit4::class)
+class StealthStudyTest : RobolectricTest() {
+    private val viewModelStore = ViewModelStore()
+
+    override fun getCollectionStorageMode() = CollectionStorageMode.IN_MEMORY_WITH_MEDIA
+
+    @Before
+    fun setUpStealth() {
+        StealthStudyManager.resetForTesting(targetContext)
+        updateDeckConfig(col.decks.selected()) { autoplay = false }
+    }
+
+    @After
+    fun tearDownStealth() {
+        viewModelStore.clear()
+        StealthStudyManager.resetForTesting(targetContext)
+    }
+
+    @Test
+    fun `auto advance mode cycles cleanly with and without dead man switch`() {
+        assertEquals(AutoAdvanceMode.DEAD_MAN, AutoAdvanceMode.OFF.next(deadManEnabled = true))
+        assertEquals(AutoAdvanceMode.NORMAL, AutoAdvanceMode.DEAD_MAN.next(deadManEnabled = true))
+        assertEquals(AutoAdvanceMode.OFF, AutoAdvanceMode.NORMAL.next(deadManEnabled = true))
+
+        assertEquals(AutoAdvanceMode.NORMAL, AutoAdvanceMode.OFF.next(deadManEnabled = false))
+        assertEquals(AutoAdvanceMode.OFF, AutoAdvanceMode.NORMAL.next(deadManEnabled = false))
+    }
+
+    @Test
+    fun `settings persist round trip and clamp limits`() {
+        val custom =
+            StealthSettings(
+                deadManEnabled = false,
+                deadManLimitCards = 999,
+                feedbackStyle = FeedbackStyle.MARIMBA,
+                audioChannelMode = AudioChannelMode.LEFT_ONLY,
+                btAudioOnlyEnabled = false,
+                volumeCapEnabled = false,
+                maxVolumePercent = 1,
+                eyewearPauseOnRemoveEnabled = false,
+                volumeButtonsMode = VolumeButtonsMode.STEALTH_ONLY,
+                volumeDownLongAction = VolumeDownLongAction.REPLAY_MEDIA,
+                faceDownStealthEnabled = false,
+                bossKeyStyle = BossKeyStyle.CALCULATOR,
+            )
+        StealthStudyManager.saveSettings(targetContext, custom)
+
+        val loaded = StealthStudyManager.getSettings(targetContext)
+        assertFalse(loaded.deadManEnabled)
+        assertEquals(StealthStudyManager.MAX_DEAD_MAN_LIMIT_CARDS, loaded.deadManLimitCards)
+        assertEquals(FeedbackStyle.MARIMBA, loaded.feedbackStyle)
+        assertEquals(AudioChannelMode.LEFT_ONLY, loaded.audioChannelMode)
+        assertFalse(loaded.btAudioOnlyEnabled)
+        assertFalse(loaded.volumeCapEnabled)
+        assertEquals(StealthStudyManager.MIN_MAX_VOLUME_PERCENT, loaded.maxVolumePercent)
+        assertFalse(loaded.eyewearPauseOnRemoveEnabled)
+        assertEquals(VolumeButtonsMode.STEALTH_ONLY, loaded.volumeButtonsMode)
+        assertEquals(VolumeDownLongAction.REPLAY_MEDIA, loaded.volumeDownLongAction)
+        assertFalse(loaded.faceDownStealthEnabled)
+        assertEquals(BossKeyStyle.CALCULATOR, loaded.bossKeyStyle)
+    }
+
+    @Test
+    fun `stereo panning and single ear routing resolve expected channel volumes and TTS pan`() {
+        StealthStudyManager.saveSettings(
+            targetContext,
+            StealthSettings(audioChannelMode = AudioChannelMode.STEREO_PANNING),
+        )
+        assertEquals(1.0f to 0.0f, StealthStudyManager.resolveFeedbackVolumes(targetContext, preferRightEar = false))
+        assertEquals(0.0f to 1.0f, StealthStudyManager.resolveFeedbackVolumes(targetContext, preferRightEar = true))
+        assertEquals(1.0f to 1.0f, StealthStudyManager.getCardMediaChannelVolumes(targetContext))
+        assertEquals(0.0f, StealthStudyManager.getCardTtsPan(targetContext))
+
+        StealthStudyManager.saveSettings(
+            targetContext,
+            StealthSettings(audioChannelMode = AudioChannelMode.LEFT_ONLY),
+        )
+        assertEquals(1.0f to 0.0f, StealthStudyManager.resolveFeedbackVolumes(targetContext, preferRightEar = true))
+        assertEquals(1.0f to 0.0f, StealthStudyManager.getCardMediaChannelVolumes(targetContext))
+        assertEquals(-1.0f, StealthStudyManager.getCardTtsPan(targetContext))
+
+        StealthStudyManager.saveSettings(
+            targetContext,
+            StealthSettings(audioChannelMode = AudioChannelMode.RIGHT_ONLY),
+        )
+        assertEquals(0.0f to 1.0f, StealthStudyManager.resolveFeedbackVolumes(targetContext, preferRightEar = false))
+        assertEquals(0.0f to 1.0f, StealthStudyManager.getCardMediaChannelVolumes(targetContext))
+        assertEquals(1.0f, StealthStudyManager.getCardTtsPan(targetContext))
+
+        StealthStudyManager.saveSettings(
+            targetContext,
+            StealthSettings(audioChannelMode = AudioChannelMode.BOTH_NORMAL),
+        )
+        assertEquals(1.0f to 1.0f, StealthStudyManager.resolveFeedbackVolumes(targetContext, preferRightEar = false))
+        assertEquals(1.0f to 1.0f, StealthStudyManager.getCardMediaChannelVolumes(targetContext))
+        assertEquals(0.0f, StealthStudyManager.getCardTtsPan(targetContext))
+    }
+
+    @Test
+    fun `speaker audio block follows btAudioOnlyEnabled and external connection state`() {
+        StealthStudyManager.saveSettings(targetContext, StealthSettings(btAudioOnlyEnabled = true))
+        StealthStudyManager.externalAudioConnectedOverrideForTesting = false
+        assertTrue(StealthStudyManager.shouldBlockSpeakerAudio(targetContext))
+
+        StealthStudyManager.externalAudioConnectedOverrideForTesting = true
+        assertFalse(StealthStudyManager.shouldBlockSpeakerAudio(targetContext))
+
+        StealthStudyManager.saveSettings(targetContext, StealthSettings(btAudioOnlyEnabled = false))
+        StealthStudyManager.externalAudioConnectedOverrideForTesting = false
+        assertFalse(StealthStudyManager.shouldBlockSpeakerAudio(targetContext))
+    }
+
+    @Test
+    fun `volume key handler distinguishes short presses, long presses, repeats, and modes`() {
+        assertTrue(StealthVolumeKeyHandler.isVolumeMappingActive(VolumeButtonsMode.ALWAYS, StealthScreenMode.NONE))
+        assertFalse(StealthVolumeKeyHandler.isVolumeMappingActive(VolumeButtonsMode.STEALTH_ONLY, StealthScreenMode.NONE))
+        assertTrue(StealthVolumeKeyHandler.isVolumeMappingActive(VolumeButtonsMode.STEALTH_ONLY, StealthScreenMode.BLACKOUT_MANUAL))
+        assertTrue(StealthVolumeKeyHandler.isVolumeMappingActive(VolumeButtonsMode.STEALTH_ONLY, StealthScreenMode.BOSS_KEY))
+        assertFalse(StealthVolumeKeyHandler.isVolumeMappingActive(VolumeButtonsMode.OFF, StealthScreenMode.BLACKOUT_MANUAL))
+        assertTrue(StealthVolumeKeyHandler.isBuiltInInputDevice(null))
+
+        val commands = mutableListOf<VolumeCommand>()
+        val handler = StealthVolumeKeyHandler(targetContext) { commands.add(it) }
+
+        // Short Vol+ on front -> SHOW_ANSWER
+        assertTrue(
+            handler.onKeyEvent(
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP),
+                isActive = true,
+                isShowingAnswer = false,
+                downLongAction = VolumeDownLongAction.UNDO,
+            ),
+        )
+        assertTrue(
+            handler.onKeyEvent(
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_UP),
+                isActive = true,
+                isShowingAnswer = false,
+                downLongAction = VolumeDownLongAction.UNDO,
+            ),
+        )
+        assertEquals(listOf(VolumeCommand.SHOW_ANSWER), commands)
+        commands.clear()
+
+        // Short Vol+ / Vol- on back -> ANSWER_GOOD / ANSWER_AGAIN
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), true, true, VolumeDownLongAction.UNDO)
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_UP), true, true, VolumeDownLongAction.UNDO)
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN), true, true, VolumeDownLongAction.UNDO)
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN), true, true, VolumeDownLongAction.UNDO)
+        assertEquals(listOf(VolumeCommand.ANSWER_GOOD, VolumeCommand.ANSWER_AGAIN), commands)
+        commands.clear()
+
+        // Long press Vol+ -> TOGGLE_AUTO_ADVANCE once, suppressing short press on UP and ignoring repeats
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), true, true, VolumeDownLongAction.UNDO)
+        handler.onKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP, 1), true, true, VolumeDownLongAction.UNDO)
+        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(StealthVolumeKeyHandler.LONG_PRESS_MS + 50))
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_UP), true, true, VolumeDownLongAction.UNDO)
+        assertEquals(listOf(VolumeCommand.TOGGLE_AUTO_ADVANCE), commands)
+        commands.clear()
+
+        // Long press Vol- with REPLAY_MEDIA
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN), true, true, VolumeDownLongAction.REPLAY_MEDIA)
+        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(StealthVolumeKeyHandler.LONG_PRESS_MS + 50))
+        handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN), true, true, VolumeDownLongAction.REPLAY_MEDIA)
+        assertEquals(listOf(VolumeCommand.REPLAY_MEDIA), commands)
+        handler.cancelPending()
+    }
+
+    @Test
+    fun `face down monitor debounces face-down blackout and lift-to-lock`() {
+        var enterCount = 0
+        var liftCount = 0
+        val monitor =
+            StealthFaceDownMonitor(
+                context = targetContext,
+                onEnterFaceDown = { enterCount++ },
+                onLiftToLock = { liftCount++ },
+            )
+
+        assertEquals(StealthFaceDownMonitor.State.IDLE, monitor.state)
+
+        // Start facing down
+        monitor.processSample(0f, 0f, -9.5f, 1_000L)
+        assertEquals(0, enterCount)
+        assertEquals(StealthFaceDownMonitor.State.IDLE, monitor.state)
+
+        // Debounce exceeded -> enters FACE_DOWN
+        monitor.processSample(0f, 0f, -9.5f, 1_000L + StealthFaceDownMonitor.ENTER_DEBOUNCE_MS)
+        assertEquals(1, enterCount)
+        assertEquals(StealthFaceDownMonitor.State.FACE_DOWN, monitor.state)
+
+        // Lift up
+        monitor.processSample(0f, 3f, 2.0f, 2_000L)
+        assertEquals(0, liftCount)
+        monitor.processSample(0f, 3f, 2.0f, 2_000L + StealthFaceDownMonitor.LIFT_DEBOUNCE_MS)
+        assertEquals(1, liftCount)
+        assertEquals(StealthFaceDownMonitor.State.LOCKED_UNTIL_RESET, monitor.state)
+
+        // Further movement stays locked until stop/restart
+        monitor.processSample(0f, 0f, 9.8f, 3_000L)
+        assertEquals(1, liftCount)
+        monitor.stop()
+        assertEquals(StealthFaceDownMonitor.State.IDLE, monitor.state)
+    }
+
+    @Test
+    fun `boss key calculator expression evaluates arithmetic and rejects divide by zero`() {
+        assertEquals(15.0, StealthOverlayView.evaluateCalculatorExpression(7.0, '+', 8.0))
+        assertEquals(4.5, StealthOverlayView.evaluateCalculatorExpression(10.0, '−', 5.5))
+        assertEquals(42.0, StealthOverlayView.evaluateCalculatorExpression(6.0, '×', 7.0))
+        assertEquals(2.5, StealthOverlayView.evaluateCalculatorExpression(5.0, '÷', 2.0))
+        assertNull(StealthOverlayView.evaluateCalculatorExpression(5.0, '÷', 0.0))
+    }
+
+    @Test
+    fun `dead man switch pauses auto advance and rewinds unanswered cards, while normal mode continues`() =
+        runTest {
+            val card1 = addBasicNote("q1", "a1").firstCard()
+            addBasicNote("q2", "a2")
+            addBasicNote("q3", "a3")
+
+            updateDeckConfig(col.decks.selected()) {
+                secondsToShowQuestion = 1.0
+                secondsToShowAnswer = 1.0
+                jsonObject.put(DeckConfig.ANSWER_ACTION, AnswerAction.ANSWER_GOOD.code)
+            }
+            StealthStudyManager.saveSettings(
+                targetContext,
+                StealthSettings(
+                    deadManEnabled = true,
+                    deadManLimitCards = 2,
+                    btAudioOnlyEnabled = false,
+                ),
+            )
+
+            val viewModel = ReviewerViewModel(SavedStateHandle()).also { viewModelStore.put("reviewer", it) }
+            viewModel.onPageFinished(false)
+            runCurrent()
+            viewModel.awaitAutoAdvanceSettingsForTesting()
+            assertEquals(card1.id, viewModel.getCardId())
+
+            viewModel.deadManTriggeredFlow.test {
+                // Stage 1: Dead-Man Auto Advance ON
+                viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                runCurrent()
+                assertEquals(AutoAdvanceMode.DEAD_MAN, viewModel.autoAdvanceModeFlow.value)
+
+                // Card 1: question 1s -> answer 1s -> auto-answer Good (count = 1)
+                // Card 2: question 1s -> answer 1s -> auto-answer Good (count = 2 -> trigger undo 2!)
+                repeat(4) {
+                    advanceTimeBy(1.1.seconds)
+                    runCurrent()
+                    viewModel.awaitActionsForTesting()
+                    viewModel.awaitAutoAdvanceSettingsForTesting()
+                }
+                advanceUntilIdle()
+
+                assertEquals(2, awaitItem())
+                assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
+                assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                assertEquals(card1.id, viewModel.getCardId())
+
+                // Cycle Stage 1 -> Stage 2 (NORMAL) -> verify it does NOT trigger Dead-Man after 2 cards
+                viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                runCurrent()
+                viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                runCurrent()
+                assertEquals(AutoAdvanceMode.NORMAL, viewModel.autoAdvanceModeFlow.value)
+
+                repeat(4) {
+                    advanceTimeBy(1.1.seconds)
+                    runCurrent()
+                    viewModel.awaitActionsForTesting()
+                    viewModel.awaitAutoAdvanceSettingsForTesting()
+                }
+                expectNoEvents()
+                assertEquals(AutoAdvanceMode.NORMAL, viewModel.autoAdvanceModeFlow.value)
+                assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+            }
+        }
+}

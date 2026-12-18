@@ -7,11 +7,13 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeech.ERROR
 import androidx.annotation.CheckResult
+import com.ichi2.anki.common.android.appContext
 import com.ichi2.anki.compat.UtteranceProgressListenerCompat
 import com.ichi2.anki.libanki.TTSTag
 import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.libanki.TtsPlayer.TtsCompletionStatus
 import com.ichi2.anki.libanki.TtsVoice
+import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,7 +170,16 @@ class AndroidTtsPlayer(
                     currentUtterance = this
                     cancelledUtterances.remove(this)
                 }
-            tts.speak(tag.fieldText, TextToSpeech.QUEUE_FLUSH, bundleFlyweight, utteranceId)
+            val pan = runCatching { StealthStudyManager.getCardTtsPan(appContext) }.getOrDefault(0f)
+            val params =
+                if (pan == 0f) {
+                    bundleFlyweight
+                } else {
+                    Bundle().apply {
+                        putFloat(TextToSpeech.Engine.KEY_PARAM_PAN, pan)
+                    }
+                }
+            tts.speak(tag.fieldText, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
 
             continuation.invokeOnCancellation {
                 Timber.d("stopping tts due to cancellation")

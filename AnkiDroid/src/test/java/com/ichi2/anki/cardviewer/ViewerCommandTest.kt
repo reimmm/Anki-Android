@@ -67,6 +67,8 @@ class ViewerCommandTest {
                 "binding_USER_ACTION_8",
                 "binding_USER_ACTION_9",
                 "binding_TOGGLE_AUTO_ADVANCE",
+                "binding_TOGGLE_STEALTH_BLACKOUT",
+                "binding_TOGGLE_BOSS_KEY",
             )
 
         assertEquals(commandKeys, names)
