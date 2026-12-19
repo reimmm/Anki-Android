@@ -1760,7 +1760,9 @@ abstract class AbstractFlashcardViewer :
     protected suspend fun stopCardMediaPlayer() {
         waitingForMediaReplayCompletion = false
         mediaCompletionGeneration++
-        cardMediaPlayer.stop()
+        if (::cardMediaPlayer.isInitialized) {
+            cardMediaPlayer.stop()
+        }
         ReadText.stopTts()
     }
 

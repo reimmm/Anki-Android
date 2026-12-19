@@ -205,9 +205,11 @@
     <string name="stealth_face_down_enable">スマホを伏せている間だけ黒画面＋上に向けるとロック（時計確認風）</string>
     <string name="stealth_boss_style_title">Boss-Key 擬装画面の種類</string>
     <string name="stealth_boss_style_button">Boss-Key 表示: %s</string>
-    <string name="stealth_boss_style_clock">AOD 風デジタル時計（時計4回タップ / 日付長押しで解除）</string>
+    <string name="stealth_boss_style_clock">AOD 風デジタル時計（時計4回タップ/日付長押しで解除・月=解答表示/Again・太陽=解答表示/Good）</string>
     <string name="stealth_boss_style_calculator">電卓（計算可能・C または = 長押しで解除）</string>
     <string name="stealth_boss_clock_battery">電池 %d%%</string>
+    <string name="stealth_boss_clock_moon_desc">月アイコン：解答表示または Again</string>
+    <string name="stealth_boss_clock_sun_desc">太陽アイコン：解答表示または Good</string>
     <string name="stealth_invalid_numbers">枚数は 1〜50、音量は 5〜100 の範囲で入力してください</string>
     <string name="stealth_settings_saved_toast">ステルス学習設定を保存しました</string>
     <string name="stealth_aa_dead_man_activated">Auto Advance: デッドマン ON（無応答 %d 枚で巻き戻し）</string>

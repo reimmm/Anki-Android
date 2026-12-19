@@ -409,4 +409,25 @@ class StealthStudyTest : RobolectricTest() {
                 assertEquals(targetContext.getString(R.string.stealth_bt_blocked_snackbar), awaitItem())
             }
         }
+
+    @Test
+    fun `boss key clock celestial icons trigger answer callbacks without exiting`() {
+        val answers = mutableListOf<Boolean>()
+        var exitCount = 0
+        val overlay =
+            StealthOverlayView(
+                context = targetContext,
+                onExitRequested = { exitCount++ },
+                onClockAnswerRequested = { isGood -> answers.add(isGood) },
+            )
+        overlay.showMode(StealthScreenMode.BOSS_KEY, BossKeyStyle.CLOCK)
+
+        val sun = overlay.findViewWithTag<android.view.View>(StealthOverlayView.TAG_CLOCK_SUN)
+        val moon = overlay.findViewWithTag<android.view.View>(StealthOverlayView.TAG_CLOCK_MOON)
+        sun.performClick()
+        moon.performClick()
+
+        assertEquals(listOf(true, false), answers)
+        assertEquals(0, exitCount)
+    }
 }

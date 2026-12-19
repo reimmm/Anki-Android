@@ -301,6 +301,9 @@ open class Reviewer :
             unregisterReceiverSilently(autoAdvanceToggleReceiver)
             isAutoAdvanceReceiverRegistered = false
         }
+        if (!isChangingConfigurations) {
+            stopLegacyStealthStudy(null)
+        }
         super.onStop()
     }
 
@@ -365,6 +368,10 @@ open class Reviewer :
                         }
 
                         override fun onFaceDownLiftLockTriggered() {
+                            stopLegacyStealthStudy(null)
+                        }
+
+                        override fun onScreenOffDetected() {
                             stopLegacyStealthStudy(null)
                         }
                     },

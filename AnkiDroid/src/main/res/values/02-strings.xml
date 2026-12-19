@@ -202,9 +202,11 @@
     <string name="stealth_face_down_enable">Black screen while face-down &amp; lock on lift (watch disguise)</string>
     <string name="stealth_boss_style_title">Boss-Key disguise screen style</string>
     <string name="stealth_boss_style_button">Boss-Key disguise: %s</string>
-    <string name="stealth_boss_style_clock">AOD-style digital clock (4 taps / date hold to exit)</string>
+    <string name="stealth_boss_style_clock">AOD-style digital clock (4 taps / date hold to exit; moon=Show/Again, sun=Show/Good)</string>
     <string name="stealth_boss_style_calculator">Working calculator (hold C or = to exit)</string>
     <string name="stealth_boss_clock_battery">Battery %d%%</string>
+    <string name="stealth_boss_clock_moon_desc">Moon icon: Show answer or Again</string>
+    <string name="stealth_boss_clock_sun_desc">Sun icon: Show answer or Good</string>
     <string name="stealth_invalid_numbers">Enter Dead-Man cards (1-50) and max volume (5-100)</string>
     <string name="stealth_settings_saved_toast">Saved stealth study settings</string>
     <string name="stealth_aa_dead_man_activated">Auto Advance: Dead-Man (%d cards)</string>

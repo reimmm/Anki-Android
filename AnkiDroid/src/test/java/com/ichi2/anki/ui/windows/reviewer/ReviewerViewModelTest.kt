@@ -23,6 +23,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -265,7 +266,7 @@ class ReviewerViewModelTest : RobolectricTest() {
             assertFalse(viewModel.showingAnswer.value)
 
             playbackGate.complete(Unit)
-            viewModel.cardMediaPlayer.playAvTagsJob?.join()
+            awaitMediaPlaybackFinished(viewModel)
             runCurrent()
 
             advanceTimeBy(4.seconds)
@@ -333,7 +334,7 @@ class ReviewerViewModelTest : RobolectricTest() {
             assertEquals(card1.id, viewModel.getCardId())
 
             answerPlaybackGate.complete(Unit)
-            viewModel.cardMediaPlayer.playAvTagsJob?.join()
+            awaitMediaPlaybackFinished(viewModel)
             runCurrent()
 
             coVerify(exactly = 0) { tagPlayer.play(SoundOrVideoTag("front.mp3"), any()) }
@@ -347,7 +348,7 @@ class ReviewerViewModelTest : RobolectricTest() {
             viewModel.executeAction(ViewerAction.PLAY_MEDIA)
             viewModel.awaitActionsForTesting()
             runCurrent()
-            viewModel.cardMediaPlayer.playAvTagsJob?.join()
+            awaitMediaPlaybackFinished(viewModel)
             runCurrent()
             coVerifyOrder {
                 tagPlayer.play(SoundOrVideoTag("front.mp3"), any())
@@ -431,4 +432,12 @@ class ReviewerViewModelTest : RobolectricTest() {
             runCurrent()
             assertFalse(viewModel.showingAnswer.value)
         }
+
+    private fun awaitMediaPlaybackFinished(viewModel: ReviewerViewModel) {
+        runBlocking {
+            withTimeout(5.seconds) {
+                viewModel.cardMediaPlayer.playAvTagsJob?.join()
+            }
+        }
+    }
 }

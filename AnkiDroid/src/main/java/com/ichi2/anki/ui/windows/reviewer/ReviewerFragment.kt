@@ -187,7 +187,7 @@ class ReviewerFragment :
         }
         super.onStop()
         if (!requireActivity().isChangingConfigurations) {
-            viewModel.stopAutoAdvance()
+            viewModel.forceStopAutoAdvanceAndMedia(null)
         }
         shakeDetector?.stop()
     }
@@ -329,6 +329,10 @@ class ReviewerFragment :
                         }
 
                         override fun onFaceDownLiftLockTriggered() {
+                            viewModel.forceStopAutoAdvanceAndMedia(null)
+                        }
+
+                        override fun onScreenOffDetected() {
                             viewModel.forceStopAutoAdvanceAndMedia(null)
                         }
                     },

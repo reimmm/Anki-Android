@@ -193,10 +193,36 @@ class ReviewerFragmentTest : RobolectricTest() {
 
                     controller.stop()
                     advanceRobolectricLooper()
+                    advanceUntilIdle()
                     targetContext.sendBroadcast(Intent(IntentHandler.ACTION_TOGGLE_AUTO_ADVANCE))
                     advanceRobolectricLooper()
                     advanceUntilIdle()
                     assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
+                }
+            } finally {
+                StealthStudyManager.resetForTesting(targetContext)
+            }
+        }
+
+    @Test
+    fun `stopping reviewer turns auto advance off`() =
+        runTest {
+            StealthStudyManager.resetForTesting(targetContext)
+            try {
+                addBasicNote()
+                withReviewer { controller ->
+                    viewModel.executeAction(ViewerAction.TOGGLE_AUTO_ADVANCE)
+                    viewModel.awaitActionsForTesting()
+                    advanceUntilIdle()
+                    assertTrue(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.DEAD_MAN, viewModel.autoAdvanceModeFlow.value)
+
+                    controller.stop()
+                    advanceRobolectricLooper()
+                    advanceUntilIdle()
+                    assertFalse(viewModel.isAutoAdvanceEnabledFlow.value)
+                    assertEquals(AutoAdvanceMode.OFF, viewModel.autoAdvanceModeFlow.value)
                 }
             } finally {
                 StealthStudyManager.resetForTesting(targetContext)

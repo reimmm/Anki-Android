@@ -4,14 +4,20 @@ package com.ichi2.anki.stealth
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
@@ -23,6 +29,8 @@ import androidx.annotation.VisibleForTesting
 import com.ichi2.anki.R
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Full-screen stealth overlay rendered above the study content while leaving hardware Volume
@@ -37,6 +45,7 @@ import kotlin.math.abs
 class StealthOverlayView(
     context: Context,
     private val onExitRequested: () -> Unit,
+    private val onClockAnswerRequested: ((isGood: Boolean) -> Unit)? = null,
 ) : FrameLayout(context) {
     private var currentMode: StealthStudyManager.StealthScreenMode = StealthStudyManager.StealthScreenMode.NONE
     private var currentBossKeyStyle: StealthStudyManager.BossKeyStyle = StealthStudyManager.BossKeyStyle.CLOCK
@@ -129,11 +138,23 @@ class StealthOverlayView(
 
     private fun buildClockView() {
         setBackgroundColor(Color.BLACK)
+        val root =
+            FrameLayout(context).apply {
+                layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+
         val container =
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                layoutParams =
+                    LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER,
+                    ).apply {
+                        bottomMargin = dp(24)
+                    }
             }
 
         val timeClock =
@@ -178,7 +199,147 @@ class StealthOverlayView(
             container.addView(batteryText)
         }
 
-        addView(container)
+        val celestialRow =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams =
+                    LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                    ).apply {
+                        bottomMargin = dp(44)
+                    }
+            }
+
+        fun pulseIcon(v: View) {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            v.animate().cancel()
+            v.alpha = 0.4f
+            v
+                .animate()
+                .alpha(1.0f)
+                .setDuration(120L)
+                .start()
+        }
+
+        val moonView =
+            CelestialIconView(context, CelestialType.MOON, 0xFF5E5E5E.toInt(), dp(24).toFloat()).apply {
+                tag = TAG_CLOCK_MOON
+                contentDescription = context.getString(R.string.stealth_boss_clock_moon_desc)
+                isClickable = true
+                isFocusable = false
+                setOnClickListener {
+                    pulseIcon(this)
+                    onClockAnswerRequested?.invoke(false)
+                }
+            }
+
+        val planetView =
+            CelestialIconView(context, CelestialType.PLANET, 0xFF3D3D3D.toInt(), dp(22).toFloat()).apply {
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+
+        val sunView =
+            CelestialIconView(context, CelestialType.SUN, 0xFF5E5E5E.toInt(), dp(24).toFloat()).apply {
+                tag = TAG_CLOCK_SUN
+                contentDescription = context.getString(R.string.stealth_boss_clock_sun_desc)
+                isClickable = true
+                isFocusable = false
+                setOnClickListener {
+                    pulseIcon(this)
+                    onClockAnswerRequested?.invoke(true)
+                }
+            }
+
+        celestialRow.addView(moonView, LinearLayout.LayoutParams(dp(64), dp(64)))
+        celestialRow.addView(planetView, LinearLayout.LayoutParams(dp(44), dp(64)))
+        celestialRow.addView(sunView, LinearLayout.LayoutParams(dp(64), dp(64)))
+
+        root.addView(container)
+        root.addView(celestialRow)
+        addView(root)
+    }
+
+    private enum class CelestialType {
+        MOON,
+        PLANET,
+        SUN,
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class CelestialIconView(
+        context: Context,
+        private val type: CelestialType,
+        color: Int,
+        private val iconSizePx: Float,
+    ) : View(context) {
+        private val strokePaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.STROKE
+                strokeWidth = iconSizePx * 0.085f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+
+        private val fillPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.FILL
+            }
+
+        private val cutoutPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.BLACK
+                style = Paint.Style.FILL
+            }
+
+        private val ringRect = RectF()
+        private val crescentPath = Path()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = iconSizePx * 0.36f
+            when (type) {
+                CelestialType.MOON -> {
+                    crescentPath.reset()
+                    crescentPath.addCircle(cx, cy, r, Path.Direction.CW)
+                    canvas.drawPath(crescentPath, fillPaint)
+                    canvas.drawCircle(cx + r * 0.42f, cy - r * 0.25f, r * 0.86f, cutoutPaint)
+                }
+                CelestialType.PLANET -> {
+                    canvas.drawCircle(cx, cy, r * 0.62f, strokePaint)
+                    canvas.save()
+                    canvas.rotate(-22f, cx, cy)
+                    ringRect.set(cx - r * 1.15f, cy - r * 0.34f, cx + r * 1.15f, cy + r * 0.34f)
+                    canvas.drawArc(ringRect, 0f, 360f, false, strokePaint)
+                    canvas.restore()
+                }
+                CelestialType.SUN -> {
+                    canvas.drawCircle(cx, cy, r * 0.46f, strokePaint)
+                    val inner = r * 0.78f
+                    val outer = r * 1.12f
+                    for (i in 0 until 8) {
+                        val angle = Math.toRadians(i * 45.0)
+                        val cosA = cos(angle).toFloat()
+                        val sinA = sin(angle).toFloat()
+                        canvas.drawLine(
+                            cx + cosA * inner,
+                            cy + sinA * inner,
+                            cx + cosA * outer,
+                            cy + sinA * outer,
+                            strokePaint,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun buildCalculatorView() {
@@ -386,6 +547,8 @@ class StealthOverlayView(
         private const val REQUIRED_EXIT_TAPS = 4
         private const val EXIT_TAP_WINDOW_MS = 1_500L
         private const val OVERLAY_ELEVATION = 1000f
+        internal const val TAG_CLOCK_MOON = "stealth_clock_moon"
+        internal const val TAG_CLOCK_SUN = "stealth_clock_sun"
 
         @VisibleForTesting
         internal fun evaluateCalculatorExpression(

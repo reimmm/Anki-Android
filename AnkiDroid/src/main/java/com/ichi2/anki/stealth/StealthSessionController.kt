@@ -51,6 +51,8 @@ class StealthSessionController(
         fun onStopStudyFromStealthEvent(fromDisconnect: Boolean)
 
         fun onFaceDownLiftLockTriggered()
+
+        fun onScreenOffDetected()
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -64,12 +66,29 @@ class StealthSessionController(
     private var audioCallbackRegistered = false
     private var volumeObserverRegistered = false
     private var volumeReceiverRegistered = false
+    private var screenOffReceiverRegistered = false
     private var overlayView: StealthOverlayView? = null
 
     private fun getOrCreateOverlayView(): StealthOverlayView =
-        overlayView ?: StealthOverlayView(activity) {
-            setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
-        }.also { overlay ->
+        overlayView ?: StealthOverlayView(
+            context = activity,
+            onExitRequested = {
+                setScreenMode(StealthStudyManager.StealthScreenMode.NONE)
+            },
+            onClockAnswerRequested = { isGood ->
+                val command =
+                    if (host.isShowingAnswer()) {
+                        if (isGood) {
+                            StealthVolumeKeyHandler.VolumeCommand.ANSWER_GOOD
+                        } else {
+                            StealthVolumeKeyHandler.VolumeCommand.ANSWER_AGAIN
+                        }
+                    } else {
+                        StealthVolumeKeyHandler.VolumeCommand.SHOW_ANSWER
+                    }
+                host.onStealthVolumeCommand(command)
+            },
+        ).also { overlay ->
             val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
             contentRoot?.addView(
                 overlay,
@@ -143,6 +162,19 @@ class StealthSessionController(
             ) {
                 if (intent?.action == ACTION_VOLUME_CHANGED) {
                     StealthStudyManager.enforceVolumeCapIfNeeded(activity)
+                }
+            }
+        }
+
+    private val screenOffReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent?,
+            ) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    Timber.i("ACTION_SCREEN_OFF -> turning Auto Advance OFF and stopping audio")
+                    host.onScreenOffDetected()
                 }
             }
         }
@@ -303,6 +335,18 @@ class StealthSessionController(
             }
         }
 
+        if (!screenOffReceiverRegistered) {
+            runCatching {
+                ContextCompat.registerReceiver(
+                    activity,
+                    screenOffReceiver,
+                    IntentFilter(Intent.ACTION_SCREEN_OFF),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                screenOffReceiverRegistered = true
+            }
+        }
+
         val am = audioManager
         if (!audioCallbackRegistered && am != null) {
             runCatching {
@@ -354,6 +398,10 @@ class StealthSessionController(
         if (volumeReceiverRegistered) {
             runCatching { activity.unregisterReceiver(volumeChangedReceiver) }
             volumeReceiverRegistered = false
+        }
+        if (screenOffReceiverRegistered) {
+            runCatching { activity.unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
         }
         val am = audioManager
         if (audioCallbackRegistered && am != null) {
