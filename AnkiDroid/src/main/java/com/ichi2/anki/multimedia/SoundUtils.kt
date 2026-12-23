@@ -139,9 +139,10 @@ suspend fun getAvTag(
 suspend fun replaceAvRefsWithPlayButtons(
     text: String,
     renderOutput: TemplateRenderOutput,
+    forceHidePlayButtons: Boolean = false,
 ): String {
     val mediaDir = CollectionManager.withCol { media.dir }
-    val hidePlayButtons = CollectionPreferences.getHidePlayAudioButtons()
+    val hidePlayButtons = forceHidePlayButtons || CollectionPreferences.getHidePlayAudioButtons()
     return expandSounds(text, renderOutput, showAudioPlayButtons = !hidePlayButtons, mediaDir)
 }
 

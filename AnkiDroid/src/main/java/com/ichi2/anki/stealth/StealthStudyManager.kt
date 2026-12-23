@@ -53,6 +53,7 @@ object StealthStudyManager {
     private const val KEY_BOSS_KEY_STYLE = "boss_key_style"
     private const val KEY_LOCK_SCREEN_AOD_ENABLED = "lock_screen_aod_enabled"
     private const val KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT = "lock_screen_aod_brightness_percent"
+    private const val KEY_AOD_CARD_DISPLAY_MODE = "aod_card_display_mode"
 
     enum class AutoAdvanceMode {
         OFF,
@@ -100,6 +101,12 @@ object StealthStudyManager {
         CALCULATOR,
     }
 
+    enum class AodCardDisplayMode {
+        SINGLE_SIDE,
+        FRONT_ONLY,
+        BACK_ONLY,
+    }
+
     enum class StealthScreenMode {
         NONE,
         BLACKOUT_MANUAL,
@@ -122,6 +129,7 @@ object StealthStudyManager {
         val bossKeyStyle: BossKeyStyle = BossKeyStyle.CLOCK,
         val lockScreenAodEnabled: Boolean = true,
         val lockScreenAodBrightnessPercent: Int = DEFAULT_AOD_BRIGHTNESS_PERCENT,
+        val aodCardDisplayMode: AodCardDisplayMode = AodCardDisplayMode.SINGLE_SIDE,
     )
 
     private val startedReviewerCount = AtomicInteger(0)
@@ -159,6 +167,7 @@ object StealthStudyManager {
                 p
                     .getInt(KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT, DEFAULT_AOD_BRIGHTNESS_PERCENT)
                     .coerceIn(MIN_AOD_BRIGHTNESS_PERCENT, MAX_AOD_BRIGHTNESS_PERCENT),
+            aodCardDisplayMode = parseEnum(p.getString(KEY_AOD_CARD_DISPLAY_MODE, null), AodCardDisplayMode.SINGLE_SIDE),
         )
     }
 
@@ -190,6 +199,7 @@ object StealthStudyManager {
                 KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT,
                 settings.lockScreenAodBrightnessPercent.coerceIn(MIN_AOD_BRIGHTNESS_PERCENT, MAX_AOD_BRIGHTNESS_PERCENT),
             )
+            putString(KEY_AOD_CARD_DISPLAY_MODE, settings.aodCardDisplayMode.name)
         }
     }
 
@@ -225,9 +235,16 @@ object StealthStudyManager {
         return false
     }
 
-    fun shouldBlockSpeakerAudio(context: Context): Boolean {
+    fun shouldBlockSpeakerAudio(
+        context: Context,
+        forceRequireExternalAudio: Boolean = false,
+    ): Boolean {
         val settings = getSettings(context)
-        return settings.btAudioOnlyEnabled && !isExternalAudioOutputConnected(context)
+        val requireExternal =
+            settings.btAudioOnlyEnabled ||
+                forceRequireExternalAudio ||
+                LockScreenAodStudyActivity.isVisible()
+        return requireExternal && !isExternalAudioOutputConnected(context)
     }
 
     fun enforceVolumeCapIfNeeded(context: Context) {

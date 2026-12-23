@@ -255,13 +255,8 @@
         android:title="@string/user_action_9"
         />
     <item
-        android:id="@id/action_kiosk_mode"
-        android:title="@string/kiosk_mode"
-        ankidroid:showAsAction="never"
-        />
-    <item
-        android:id="@id/action_stealth_study"
-        android:title="@string/stealth_study_menu"
+        android:id="@id/action_aa_menu"
+        android:title="@string/aa_menu_title"
         ankidroid:showAsAction="never"
         />
 </menu>

@@ -10,7 +10,10 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.annotation.VisibleForTesting
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.edit
+import com.ichi2.anki.R
+import com.ichi2.anki.common.utils.android.showThemedToast
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -189,6 +192,51 @@ object KioskControllerUnlockManager {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
             )
         }
+    }
+
+    fun showControllerKeyCaptureDialog(
+        context: Context,
+        onChanged: () -> Unit,
+    ) {
+        val existing = getBinding(context)
+        val builder =
+            AlertDialog
+                .Builder(context)
+                .setTitle(R.string.kiosk_controller_capture_title)
+                .setMessage(R.string.kiosk_controller_capture_message)
+                .setNegativeButton(R.string.dialog_cancel, null)
+
+        if (existing != null) {
+            builder.setNeutralButton(R.string.kiosk_controller_capture_clear) { _, _ ->
+                clearBinding(context)
+                showThemedToast(context, R.string.kiosk_controller_capture_cleared_toast, false)
+                onChanged()
+            }
+        }
+
+        val captureDialog = builder.create()
+        captureDialog.setOnKeyListener { dialog, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                return@setOnKeyListener false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val registered = registerBinding(context, event)
+                if (registered != null) {
+                    showThemedToast(
+                        context,
+                        context.getString(R.string.kiosk_controller_capture_saved_toast, registered.formatDisplayLabel()),
+                        false,
+                    )
+                    dialog.dismiss()
+                    onChanged()
+                } else {
+                    showThemedToast(context, R.string.kiosk_controller_capture_invalid_toast, false)
+                }
+                return@setOnKeyListener true
+            }
+            event.action == KeyEvent.ACTION_UP
+        }
+        captureDialog.show()
     }
 
     @VisibleForTesting

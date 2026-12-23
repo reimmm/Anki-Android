@@ -497,7 +497,9 @@ class ReviewerViewModel(
                 autoAdvanceModeFlow.value
             }
         val nextMode = currentMode.next(settings.deadManEnabled)
-        if (nextMode.isEnabled && StealthStudyManager.shouldBlockSpeakerAudio(appContext)) {
+        if (nextMode.isEnabled &&
+            StealthStudyManager.shouldBlockSpeakerAudio(appContext, forceRequireExternalAudio = isAodLockScreenMode)
+        ) {
             autoAdvance.isEnabled = false
             autoAdvanceModeFlow.value = AutoAdvanceMode.OFF
             isAutoAdvanceEnabledFlow.value = false
@@ -865,7 +867,7 @@ class ReviewerViewModel(
         cardMediaPlayer.stop()
         autoAdvance.cancelQuestionAndAnswerActionJobs()
         if (!cardMediaPlayer.isEnabled) return
-        if (StealthStudyManager.shouldBlockSpeakerAudio(appContext)) {
+        if (StealthStudyManager.shouldBlockSpeakerAudio(appContext, forceRequireExternalAudio = isAodLockScreenMode)) {
             actionFeedbackFlow.emit(appContext.getString(R.string.stealth_bt_blocked_snackbar))
             return
         }

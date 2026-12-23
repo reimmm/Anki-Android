@@ -40,6 +40,7 @@ class StealthSessionController(
     private val activity: Activity,
     private val allowFaceDownMonitor: Boolean,
     private val keepImmersiveOnOverlayExit: Boolean = false,
+    private val forceEarphonesOnly: Boolean = false,
     private val onOverlayModeChanged: ((StealthStudyManager.StealthScreenMode) -> Unit)? = null,
     private val host: Host,
 ) {
@@ -188,7 +189,7 @@ class StealthSessionController(
                     removedDevices?.any { StealthStudyManager.isExternalAudioDeviceType(it.type) } == true
                 if (removedExternal &&
                     (
-                        StealthStudyManager.shouldBlockSpeakerAudio(activity) ||
+                        StealthStudyManager.shouldBlockSpeakerAudio(activity, forceRequireExternalAudio = forceEarphonesOnly) ||
                             StealthStudyManager.getSettings(activity).eyewearPauseOnRemoveEnabled
                     )
                 ) {

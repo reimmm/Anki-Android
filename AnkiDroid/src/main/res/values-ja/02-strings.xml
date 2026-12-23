@@ -113,8 +113,6 @@
     <string name="kiosk_accessibility_status_active">ユーザー補助: 有効（指紋対応ロック・コントローラー解除利用可）</string>
     <string name="kiosk_accessibility_status_inactive">ユーザー補助: 無効（指紋対応ロック・コントローラー解除には有効化が必要）</string>
     <string name="kiosk_action_open_accessibility">ユーザー補助設定を開く</string>
-    <string name="kiosk_controller_unlock_registered">コントローラー解除キー: %s</string>
-    <string name="kiosk_controller_unlock_unregistered">コントローラー解除キー: 未登録</string>
     <string name="kiosk_action_register_controller_key">コントローラー解除キーを登録</string>
     <string name="kiosk_action_change_controller_key">コントローラー解除キーを変更</string>
     <string name="kiosk_controller_capture_title">コントローラーのボタンを押してください</string>
@@ -136,7 +134,6 @@
     <string name="kiosk_update_success_toast">AnkiDroid AA のアップデートが完了しました</string>
     <string name="kiosk_update_failed_toast">アップデートに失敗しました: %s</string>
     <string name="study_nudge_title">学習ナッジ設定</string>
-    <string name="study_nudge_open_settings">学習ナッジ設定（解除時・アプリ起動時・通知）</string>
     <string name="study_nudge_section_deck">対象デッキ（残り 0 枚なら発動しない）</string>
     <string name="study_nudge_deck_last_studied">最後に勉強したデッキ</string>
     <string name="study_nudge_deck_button">対象デッキ: %s</string>
@@ -160,22 +157,13 @@
     <string name="study_nudge_reminder_channel_name">学習ナッジ通知</string>
     <string name="study_nudge_reminder_notification_title">Anki で少しだけ復習しませんか？</string>
     <string name="study_nudge_reminder_notification_text">「%1$s」に残り %2$d 枚あります</string>
-    <string name="stealth_study_menu" maxLength="28">ステルス学習設定</string>
     <string name="toggle_stealth_blackout" maxLength="28">OLED 黒画面を切替</string>
     <string name="toggle_boss_key" maxLength="28">擬装画面（Boss-Key）を切替</string>
     <string name="stealth_study_settings_title">ステルス学習・Eyewear 設定</string>
-    <string name="stealth_open_settings_from_kiosk">ステルス学習・Eyewear・アシスタント設定</string>
-    <string name="stealth_section_quick_actions">クイックステルス操作</string>
-    <string name="stealth_action_start_blackout">今すぐ OLED 黒画面にする</string>
-    <string name="stealth_action_start_boss_key">今すぐ Boss-Key 擬装画面を表示</string>
-    <string name="stealth_section_assistant">1. デジタルアシスタント起動（Eyewear）</string>
-    <string name="stealth_assistant_summary">Android の「デジタル アシスタント アプリ」に AnkiDroid AA を登録すると、HUAWEI Eyewear の音声アシスタント起動操作（長押し等）や電源ボタン長押しから最後のデッキをすぐ開けます（学習中は Auto Advance 切替）。</string>
     <string name="stealth_open_assistant_settings">デジタルアシスタント設定を開く</string>
-    <string name="stealth_section_dead_man">2. 無応答デッドマンスイッチ＋自動 Undo</string>
     <string name="stealth_dead_man_summary">Auto Advance ボタンは「1回目: デッドマン ON → 2回目: 通常 ON → 3回目: OFF」の順で切り替わります。無応答で N 枚進むと自動停止して巻き戻します。</string>
     <string name="stealth_dead_man_enable">1回目で無応答デッドマンスイッチを有効にする</string>
     <string name="stealth_dead_man_limit_label">無応答の自動停止・巻き戻し枚数 N 枚（1〜50）</string>
-    <string name="stealth_section_audio_channel">3. 耳サイン・左右ステレオ / 片耳出力</string>
     <string name="stealth_feedback_style_title">フィードバック音の種類</string>
     <string name="stealth_feedback_style_button">効果音: %s</string>
     <string name="stealth_feedback_ear_sign">ステルス耳サイン（音漏れ防止）</string>
@@ -187,12 +175,10 @@
     <string name="stealth_channel_left_only">常に左耳のみ（カード音声・TTS含む）</string>
     <string name="stealth_channel_right_only">常に右耳のみ（カード音声・TTS含む）</string>
     <string name="stealth_channel_both">通常の両耳出力</string>
-    <string name="stealth_section_safety">4. オープンイヤー安全対策・Eyewear 連動</string>
     <string name="stealth_bt_only_enable">Bluetooth / イヤホン接続中のみ音声・自動進行を許可（スピーカー音漏れ防止）</string>
     <string name="stealth_volume_cap_enable">学習中の最大音量を制限する</string>
     <string name="stealth_volume_cap_percent_label">学習中の最大音量上限パーセント（5〜100）</string>
     <string name="stealth_eyewear_pause_enable">HUAWEI Eyewear 取り外し・音声割込で自動一時停止（再装着で再開しない）</string>
-    <string name="stealth_section_volume_buttons">5. スマホ本体「音量＋／－」回答モード</string>
     <string name="stealth_volume_buttons_summary">短押し 上=解答表示/Good・上長押し=Auto Advance 切替・短押し 下=解答表示/Again（Eyewear 側の音量操作とは干渉しません）</string>
     <string name="stealth_vol_mode_title">本体 音量ボタン回答モード</string>
     <string name="stealth_vol_mode_button">本体音量キー: %s</string>
@@ -201,7 +187,6 @@
     <string name="stealth_vol_mode_off">無効（通常の音量調整）</string>
     <string name="stealth_vol_down_long_title">音量－ 長押しアクション</string>
     <string name="stealth_vol_down_long_button">音量－ 長押し: %s</string>
-    <string name="stealth_section_screen">6. 伏せ置きステルス・Boss-Key 擬装画面</string>
     <string name="stealth_face_down_enable">スマホを伏せている間だけ黒画面＋上に向けるとロック（時計確認風）</string>
     <string name="stealth_boss_style_title">Boss-Key 擬装画面の種類</string>
     <string name="stealth_boss_style_button">Boss-Key 表示: %s</string>
@@ -218,7 +203,6 @@
     <string name="aod_lock_screen_unlock_required">再起動後は一度ロック解除してから学習を開始してください</string>
     <string name="aod_lock_screen_battery_due">電池 %1$d%%・残り %2$d 枚</string>
     <string name="aod_lock_screen_battery_due_aa">電池 %1$d%%・残り %2$d 枚・AA</string>
-    <string name="stealth_section_lock_aod">7. ロック画面 AOD 学習（8BitDo・クイックタイル）</string>
     <string name="stealth_lock_aod_summary">ロック解除なしで、クイック設定タイル「Anki AOD」・登録済み 8BitDo キー・デジタルアシスタントから真っ黒な AOD 風学習画面をロック画面上に直接表示します。</string>
     <string name="stealth_lock_aod_enable">ロック中の起動を AOD 風学習画面にする</string>
     <string name="stealth_lock_aod_brightness_label">AOD 画面の明るさパーセント（1〜80）</string>
@@ -229,7 +213,45 @@
     <string name="aod_tile_added_toast">クイック設定に「Anki AOD」を追加しました</string>
     <string name="aod_tile_already_added_toast">「Anki AOD」タイルはすでに追加されています</string>
     <string name="aod_tile_add_manual_toast">クイック設定の編集画面から「Anki AOD」タイルを追加してください</string>
-    <string name="stealth_invalid_numbers">枚数は 1〜50、音量は 5〜100、AOD の明るさは 1〜80 の範囲で入力してください</string>
+    <string name="aod_side_front">表</string>
+    <string name="aod_side_back">裏</string>
+    <string name="aa_menu_title" maxLength="28">AnkiDroid AA</string>
+    <string name="aa_hub_quick_section">クイック操作</string>
+    <string name="aa_hub_quick_blackout">OLED 黒画面</string>
+    <string name="aa_hub_quick_boss_key">Boss-Key 擬装</string>
+    <string name="aa_hub_aod_title">ロック画面 AOD・起動設定</string>
+    <string name="aa_hub_aod_summary_on">AOD ON・%1$s・明るさ %2$d%%</string>
+    <string name="aa_hub_aod_summary_off">AOD OFF（通常解除起動）</string>
+    <string name="aa_hub_stealth_title">ステルス学習・音声・操作</string>
+    <string name="aa_hub_stealth_summary">%1$s・%2$s</string>
+    <string name="aa_hub_nudge_title">学習ナッジ・リマインダー</string>
+    <string name="aa_hub_nudge_summary_on">有効: %s</string>
+    <string name="aa_hub_nudge_summary_off">すべて無効</string>
+    <string name="aa_hub_nudge_unlock">解除時</string>
+    <string name="aa_hub_nudge_app">アプリ起動</string>
+    <string name="aa_hub_nudge_reminder">放置通知</string>
+    <string name="aa_hub_kiosk_title">Kiosk モード・アプリ更新</string>
+    <string name="aa_hub_kiosk_summary_owner">Device Owner 有効・v%s</string>
+    <string name="aa_hub_kiosk_summary_standard">通常モード・v%s</string>
+    <string name="aod_settings_title">ロック画面 AOD・起動ショートカット</string>
+    <string name="aod_settings_section_display">1. ロック画面 AOD カード表示</string>
+    <string name="aod_settings_media_audio_note">AOD 中は音声／動画ボタンや [sound:] タグを自動非表示にし、通常設定に関わらずイヤホン接続時のみ音声・効果音を許可します。</string>
+    <string name="aod_card_mode_title">AOD カード面の表示方式</string>
+    <string name="aod_card_mode_button">カード表示: %s</string>
+    <string name="aod_card_mode_single_side">片面のみ（表→裏）</string>
+    <string name="aod_card_mode_front_only">表面のみ表示</string>
+    <string name="aod_card_mode_back_only">裏面のみ表示</string>
+    <string name="aod_settings_section_launch">2. ロック画面からの起動ショートカット</string>
+    <string name="aod_settings_brightness_invalid">AOD の明るさは 1〜80 の範囲で入力してください</string>
+    <string name="aod_settings_saved_toast">ロック画面 AOD 設定を保存しました</string>
+    <string name="stealth_dialog_section_aa">1. Auto Advance・無応答デッドマン</string>
+    <string name="stealth_dialog_section_audio">2. 音声・耳サイン・イヤホン安全</string>
+    <string name="stealth_dialog_section_volume">3. スマホ本体「音量＋／－」回答モード</string>
+    <string name="stealth_dialog_section_screen">4. 伏せ置きステルス・Boss-Key 擬装</string>
+    <string name="kiosk_section_lock">1. Kiosk ロック・自由時間</string>
+    <string name="kiosk_section_permissions">2. システム権限</string>
+    <string name="kiosk_section_updates">3. アプリ更新</string>
+    <string name="stealth_invalid_numbers">枚数は 1〜50、音量は 5〜100 の範囲で入力してください</string>
     <string name="stealth_settings_saved_toast">ステルス学習設定を保存しました</string>
     <string name="stealth_aa_dead_man_activated">Auto Advance: デッドマン ON（無応答 %d 枚で巻き戻し）</string>
     <string name="stealth_aa_normal_activated">Auto Advance: 通常モード ON</string>

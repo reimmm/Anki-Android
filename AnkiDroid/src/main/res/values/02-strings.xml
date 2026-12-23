@@ -110,8 +110,6 @@
     <string name="kiosk_accessibility_status_active">Accessibility service: Active (fingerprint lock &amp; controller unlock ready)</string>
     <string name="kiosk_accessibility_status_inactive">Accessibility service: Inactive (enable for fingerprint-friendly lock &amp; controller unlock)</string>
     <string name="kiosk_action_open_accessibility">Open accessibility settings</string>
-    <string name="kiosk_controller_unlock_registered">Controller unlock key: %s</string>
-    <string name="kiosk_controller_unlock_unregistered">Controller unlock key: Not registered</string>
     <string name="kiosk_action_register_controller_key">Register controller unlock key</string>
     <string name="kiosk_action_change_controller_key">Change controller unlock key</string>
     <string name="kiosk_controller_capture_title">Press controller button</string>
@@ -133,7 +131,6 @@
     <string name="kiosk_update_success_toast">AnkiDroid AA updated successfully</string>
     <string name="kiosk_update_failed_toast">Update failed: %s</string>
     <string name="study_nudge_title">Study nudge settings</string>
-    <string name="study_nudge_open_settings">Study nudge settings (unlock / app / reminder)</string>
     <string name="study_nudge_section_deck">Target deck (skipped when 0 due)</string>
     <string name="study_nudge_deck_last_studied">Last studied deck</string>
     <string name="study_nudge_deck_button">Deck: %s</string>
@@ -157,22 +154,13 @@
     <string name="study_nudge_reminder_channel_name">Study nudge reminders</string>
     <string name="study_nudge_reminder_notification_title">Time for a quick Anki review</string>
     <string name="study_nudge_reminder_notification_text">%1$s has %2$d cards remaining</string>
-    <string name="stealth_study_menu" maxLength="28">Stealth study</string>
     <string name="toggle_stealth_blackout" maxLength="28">Toggle OLED blackout</string>
     <string name="toggle_boss_key" maxLength="28">Toggle Boss-Key screen</string>
     <string name="stealth_study_settings_title">Stealth study &amp; Eyewear</string>
-    <string name="stealth_open_settings_from_kiosk">Stealth study &amp; Eyewear settings</string>
-    <string name="stealth_section_quick_actions">Quick stealth modes</string>
-    <string name="stealth_action_start_blackout">Enter OLED blackout now</string>
-    <string name="stealth_action_start_boss_key">Show Boss-Key screen now</string>
-    <string name="stealth_section_assistant">1. Digital assistant launch (Eyewear)</string>
-    <string name="stealth_assistant_summary">Set AnkiDroid AA as your default digital assistant app to launch your active deck or toggle Auto Advance via Eyewear voice assistant or power-button hold.</string>
     <string name="stealth_open_assistant_settings">Open digital assistant settings</string>
-    <string name="stealth_section_dead_man">2. Dead-Man Switch + Auto-Undo</string>
     <string name="stealth_dead_man_summary">Auto Advance button cycle: 1st = Dead-Man AA -> 2nd = Normal AA -> 3rd = OFF. Pauses and rewinds N unanswered auto cards.</string>
     <string name="stealth_dead_man_enable">Use Dead-Man Switch as Stage 1 of Auto Advance</string>
     <string name="stealth_dead_man_limit_label">Auto-pause &amp; rewind limit N cards (1-50)</string>
-    <string name="stealth_section_audio_channel">3. Stereo ear-sign &amp; single-ear mode</string>
     <string name="stealth_feedback_style_title">Choose study sound feedback</string>
     <string name="stealth_feedback_style_button">Sound feedback: %s</string>
     <string name="stealth_feedback_ear_sign">Stealth ear-sign (low-leak clicks)</string>
@@ -184,12 +172,10 @@
     <string name="stealth_channel_left_only">Always Left ear only (incl. card audio/TTS)</string>
     <string name="stealth_channel_right_only">Always Right ear only (incl. card audio/TTS)</string>
     <string name="stealth_channel_both">Standard dual-ear output</string>
-    <string name="stealth_section_safety">4. Open-ear safety &amp; Huawei Eyewear</string>
     <string name="stealth_bt_only_enable">Allow audio &amp; Auto Advance only with BT/earphones connected</string>
     <string name="stealth_volume_cap_enable">Cap media volume while studying</string>
     <string name="stealth_volume_cap_percent_label">Max stealth volume percent (5-100)</string>
     <string name="stealth_eyewear_pause_enable">Auto-pause when Eyewear removed / audio interrupted (stop only)</string>
-    <string name="stealth_section_volume_buttons">5. Phone Volume +/- keys (controller backup)</string>
     <string name="stealth_volume_buttons_summary">Short up=Show/Good, up hold=AA cycle, short down=Show/Again. Eyewear swipe volume stays unchanged.</string>
     <string name="stealth_vol_mode_title">Phone Volume button study mode</string>
     <string name="stealth_vol_mode_button">Phone Volume keys: %s</string>
@@ -198,7 +184,6 @@
     <string name="stealth_vol_mode_off">Disabled (normal volume control)</string>
     <string name="stealth_vol_down_long_title">Long-press Volume Down action</string>
     <string name="stealth_vol_down_long_button">Volume Down hold: %s</string>
-    <string name="stealth_section_screen">6. Face-down blackout &amp; Boss-Key screen</string>
     <string name="stealth_face_down_enable">Black screen while face-down &amp; lock on lift (watch disguise)</string>
     <string name="stealth_boss_style_title">Boss-Key disguise screen style</string>
     <string name="stealth_boss_style_button">Boss-Key disguise: %s</string>
@@ -215,7 +200,6 @@
     <string name="aod_lock_screen_unlock_required">Unlock your device once after reboot to study</string>
     <string name="aod_lock_screen_battery_due">%1$d%% · %2$d left</string>
     <string name="aod_lock_screen_battery_due_aa">%1$d%% · %2$d left · AA</string>
-    <string name="stealth_section_lock_aod">7. Lock-screen AOD study (8BitDo &amp; Quick Tile)</string>
     <string name="stealth_lock_aod_summary">Open a pure-black AOD study screen directly over the lock screen without unlocking via the \"Anki AOD\" Quick Settings tile, your registered 8BitDo key, or the digital assistant.</string>
     <string name="stealth_lock_aod_enable">Use AOD-style study screen when launched while locked</string>
     <string name="stealth_lock_aod_brightness_label">AOD screen brightness percent (1-80)</string>
@@ -226,7 +210,45 @@
     <string name="aod_tile_added_toast">Added Anki AOD tile to Quick Settings</string>
     <string name="aod_tile_already_added_toast">Anki AOD tile is already in Quick Settings</string>
     <string name="aod_tile_add_manual_toast">Open Quick Settings edit mode and add the Anki AOD tile</string>
-    <string name="stealth_invalid_numbers">Enter Dead-Man cards (1-50), max volume (5-100), and AOD brightness (1-80)</string>
+    <string name="aod_side_front">Front side</string>
+    <string name="aod_side_back">Back side</string>
+    <string name="aa_menu_title" maxLength="28">AnkiDroid AA</string>
+    <string name="aa_hub_quick_section">Quick actions</string>
+    <string name="aa_hub_quick_blackout">OLED Blackout</string>
+    <string name="aa_hub_quick_boss_key">Boss-Key</string>
+    <string name="aa_hub_aod_title">Lock-screen AOD &amp; launch</string>
+    <string name="aa_hub_aod_summary_on">AOD ON · %1$s · %2$d%%</string>
+    <string name="aa_hub_aod_summary_off">AOD OFF (unlock handoff)</string>
+    <string name="aa_hub_stealth_title">Stealth study, audio &amp; keys</string>
+    <string name="aa_hub_stealth_summary">%1$s · %2$s</string>
+    <string name="aa_hub_nudge_title">Study nudges &amp; reminders</string>
+    <string name="aa_hub_nudge_summary_on">Active: %s</string>
+    <string name="aa_hub_nudge_summary_off">All nudges disabled</string>
+    <string name="aa_hub_nudge_unlock">Unlock</string>
+    <string name="aa_hub_nudge_app">Apps</string>
+    <string name="aa_hub_nudge_reminder">Idle</string>
+    <string name="aa_hub_kiosk_title">Kiosk mode &amp; updates</string>
+    <string name="aa_hub_kiosk_summary_owner">Device Owner active · v%s</string>
+    <string name="aa_hub_kiosk_summary_standard">Standard mode · v%s</string>
+    <string name="aod_settings_title">Lock-screen AOD &amp; shortcuts</string>
+    <string name="aod_settings_section_display">1. Lock-screen AOD card display</string>
+    <string name="aod_settings_media_audio_note">In AOD mode, audio/video buttons and [sound:] tags are automatically hidden, and audio/feedback plays only while earphones are connected (even if the global BT-only toggle is off).</string>
+    <string name="aod_card_mode_title">AOD card side display</string>
+    <string name="aod_card_mode_button">Card display: %s</string>
+    <string name="aod_card_mode_single_side">Single side only (Front → Back)</string>
+    <string name="aod_card_mode_front_only">Front side only</string>
+    <string name="aod_card_mode_back_only">Back side only</string>
+    <string name="aod_settings_section_launch">2. Lock-screen launch shortcuts</string>
+    <string name="aod_settings_brightness_invalid">Enter AOD brightness between 1 and 80</string>
+    <string name="aod_settings_saved_toast">Saved AOD lock-screen settings</string>
+    <string name="stealth_dialog_section_aa">1. Auto Advance &amp; Dead-Man Switch</string>
+    <string name="stealth_dialog_section_audio">2. Audio, ear-sign &amp; safety</string>
+    <string name="stealth_dialog_section_volume">3. Phone Volume +/- keys (backup)</string>
+    <string name="stealth_dialog_section_screen">4. Face-down blackout &amp; Boss-Key</string>
+    <string name="kiosk_section_lock">1. Kiosk lock &amp; break time</string>
+    <string name="kiosk_section_permissions">2. System permissions</string>
+    <string name="kiosk_section_updates">3. App updates</string>
+    <string name="stealth_invalid_numbers">Enter Dead-Man cards (1-50) and max volume (5-100)</string>
     <string name="stealth_settings_saved_toast">Saved stealth study settings</string>
     <string name="stealth_aa_dead_man_activated">Auto Advance: Dead-Man (%d cards)</string>
     <string name="stealth_aa_normal_activated">Auto Advance: Normal mode</string>

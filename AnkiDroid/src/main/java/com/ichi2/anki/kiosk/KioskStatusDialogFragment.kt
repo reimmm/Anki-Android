@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -32,14 +31,15 @@ import com.ichi2.anki.BuildConfig
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.kiosk.KioskQrScannerActivity.ScanMode
-import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Control dialog for Kiosk mode: displays lock/break status, Device Owner status,
- * reward settings, Accessibility & controller unlock key setup, and Device Owner self-update.
+ * Control dialog for Kiosk mode: organized into 3 sections:
+ * 1. Kiosk lock status, QR key & review reward break controls
+ * 2. System permissions (Device Owner ADB command & Accessibility status)
+ * 3. Device Owner / local APK self-updates
  */
 class KioskStatusDialogFragment : DialogFragment() {
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -48,7 +48,8 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var deviceOwnerText: TextView
     private lateinit var qrStatusText: TextView
     private lateinit var accessibilityStatusText: TextView
-    private lateinit var controllerUnlockText: TextView
+    private lateinit var permissionsHeaderText: TextView
+    private lateinit var updatesHeaderText: TextView
     private lateinit var rewardRuleText: TextView
     private lateinit var rewardProgressText: TextView
     private lateinit var rewardProgressBar: LinearProgressIndicator
@@ -60,9 +61,6 @@ class KioskStatusDialogFragment : DialogFragment() {
     private lateinit var endBreakEarlyBtn: MaterialButton
     private lateinit var unlockQrBtn: MaterialButton
     private lateinit var openAccessibilityBtn: MaterialButton
-    private lateinit var controllerUnlockBtn: MaterialButton
-    private lateinit var studyNudgeSettingsBtn: MaterialButton
-    private lateinit var stealthSettingsBtn: MaterialButton
     private lateinit var updateGithubBtn: MaterialButton
     private lateinit var updateLocalApkBtn: MaterialButton
 
@@ -110,16 +108,27 @@ class KioskStatusDialogFragment : DialogFragment() {
                 layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             }
 
+        fun addSectionTitle(resId: Int): TextView =
+            TextView(ctx)
+                .apply {
+                    text = getString(resId)
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(0, dp(12), 0, dp(4))
+                }.also {
+                    container.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+
         fun addInfoText(bold: Boolean = false): TextView =
             TextView(ctx).apply {
                 textSize = if (bold) 16f else 14f
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(4), 0, dp(4))
+                setPadding(0, dp(3), 0, dp(3))
                 setTextIsSelectable(true)
                 container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
 
-        fun addActionButton(): MaterialButton =
+        fun addPrimaryButton(): MaterialButton =
             MaterialButton(ctx).apply {
                 val params =
                     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -128,11 +137,19 @@ class KioskStatusDialogFragment : DialogFragment() {
                 container.addView(this, params)
             }
 
+        fun addSecondaryButton(): MaterialButton =
+            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                val params =
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(6)
+                    }
+                container.addView(this, params)
+            }
+
+        // 1. Kiosk lock & reward break time
+        addSectionTitle(R.string.kiosk_section_lock)
         statusLineText = addInfoText(bold = true)
-        deviceOwnerText = addInfoText()
         qrStatusText = addInfoText()
-        accessibilityStatusText = addInfoText()
-        controllerUnlockText = addInfoText()
         rewardRuleText = addInfoText()
         rewardProgressText = addInfoText()
 
@@ -141,33 +158,15 @@ class KioskStatusDialogFragment : DialogFragment() {
                 val params =
                     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                         topMargin = dp(4)
-                        bottomMargin = dp(8)
+                        bottomMargin = dp(6)
                     }
                 container.addView(this, params)
             }
 
         bankedBreakText = addInfoText(bold = true)
 
-        copyAdbBtn =
-            addActionButton().apply {
-                text = getString(R.string.kiosk_action_copy_adb)
-                setOnClickListener {
-                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    val cmd = KioskManager.getAdbDeviceOwnerCommand(ctx)
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("adb_device_owner", cmd))
-                    showThemedToast(ctx, R.string.kiosk_adb_copied, true)
-                }
-            }
-
-        registerOrChangeQrBtn =
-            addActionButton().apply {
-                setOnClickListener {
-                    qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.REGISTER_KEY))
-                }
-            }
-
         lockQrBtn =
-            addActionButton().apply {
+            addPrimaryButton().apply {
                 text = getString(R.string.kiosk_action_lock_qr)
                 setOnClickListener {
                     showLockRewardConfigDialog(ctx)
@@ -175,7 +174,7 @@ class KioskStatusDialogFragment : DialogFragment() {
             }
 
         startBreakBtn =
-            addActionButton().apply {
+            addPrimaryButton().apply {
                 setOnClickListener {
                     val act = activity ?: return@setOnClickListener
                     if (KioskManager.startBreak(act) > 0L) {
@@ -185,7 +184,7 @@ class KioskStatusDialogFragment : DialogFragment() {
             }
 
         endBreakEarlyBtn =
-            addActionButton().apply {
+            addPrimaryButton().apply {
                 text = getString(R.string.kiosk_action_end_break_early)
                 setOnClickListener {
                     KioskManager.endBreakEarlyAndRelock(ctx)
@@ -194,54 +193,53 @@ class KioskStatusDialogFragment : DialogFragment() {
             }
 
         unlockQrBtn =
-            addActionButton().apply {
+            addPrimaryButton().apply {
                 text = getString(R.string.kiosk_action_unlock_qr)
                 setOnClickListener {
                     qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.UNLOCK))
                 }
             }
 
+        registerOrChangeQrBtn =
+            addSecondaryButton().apply {
+                setOnClickListener {
+                    qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.REGISTER_KEY))
+                }
+            }
+
+        // 2. System permissions
+        permissionsHeaderText = addSectionTitle(R.string.kiosk_section_permissions)
+        deviceOwnerText = addInfoText()
+        copyAdbBtn =
+            addSecondaryButton().apply {
+                text = getString(R.string.kiosk_action_copy_adb)
+                setOnClickListener {
+                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val cmd = KioskManager.getAdbDeviceOwnerCommand(ctx)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("adb_device_owner", cmd))
+                    showThemedToast(ctx, R.string.kiosk_adb_copied, true)
+                }
+            }
+        accessibilityStatusText = addInfoText()
         openAccessibilityBtn =
-            addActionButton().apply {
+            addSecondaryButton().apply {
                 text = getString(R.string.kiosk_action_open_accessibility)
                 setOnClickListener {
                     KioskAccessibilityService.openAccessibilitySettings(ctx)
                 }
             }
 
-        controllerUnlockBtn =
-            addActionButton().apply {
-                setOnClickListener {
-                    showControllerKeyCaptureDialog(ctx)
-                }
-            }
-
-        studyNudgeSettingsBtn =
-            addActionButton().apply {
-                text = getString(R.string.study_nudge_open_settings)
-                setOnClickListener {
-                    StudyNudgeSettingsDialogFragment.show(parentFragmentManager)
-                }
-            }
-
-        stealthSettingsBtn =
-            addActionButton().apply {
-                text = getString(R.string.stealth_open_settings_from_kiosk)
-                setOnClickListener {
-                    StealthStudySettingsDialogFragment.show(parentFragmentManager)
-                }
-            }
-
+        // 3. App updates
+        updatesHeaderText = addSectionTitle(R.string.kiosk_section_updates)
         updateGithubBtn =
-            addActionButton().apply {
+            addSecondaryButton().apply {
                 text = getString(R.string.kiosk_action_update_github)
                 setOnClickListener {
                     checkAndPromptGithubUpdate(ctx)
                 }
             }
-
         updateLocalApkBtn =
-            addActionButton().apply {
+            addSecondaryButton().apply {
                 text = getString(R.string.kiosk_action_update_local_apk)
                 setOnClickListener {
                     localApkPickerLauncher.launch(
@@ -319,14 +317,6 @@ class KioskStatusDialogFragment : DialogFragment() {
                 },
             )
 
-        val controllerBinding = KioskControllerUnlockManager.getBinding(ctx)
-        controllerUnlockText.text =
-            if (controllerBinding != null) {
-                getString(R.string.kiosk_controller_unlock_registered, controllerBinding.formatDisplayLabel())
-            } else {
-                getString(R.string.kiosk_controller_unlock_unregistered)
-            }
-
         rewardRuleText.text =
             getString(
                 R.string.kiosk_reward_rule_summary,
@@ -364,33 +354,27 @@ class KioskStatusDialogFragment : DialogFragment() {
             endBreakEarlyBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.GONE
 
+            permissionsHeaderText.visibility = View.VISIBLE
+            deviceOwnerText.visibility = View.VISIBLE
+            accessibilityStatusText.visibility = View.VISIBLE
             openAccessibilityBtn.visibility =
                 if (!accessibilityActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     View.VISIBLE
                 } else {
                     View.GONE
                 }
-            controllerUnlockBtn.visibility = View.VISIBLE
-            controllerUnlockBtn.text =
-                getString(
-                    if (controllerBinding != null) {
-                        R.string.kiosk_action_change_controller_key
-                    } else {
-                        R.string.kiosk_action_register_controller_key
-                    },
-                )
-            studyNudgeSettingsBtn.visibility = View.VISIBLE
-            stealthSettingsBtn.visibility = View.VISIBLE
+            updatesHeaderText.visibility = View.VISIBLE
             updateGithubBtn.visibility = View.VISIBLE
             updateLocalApkBtn.visibility = View.VISIBLE
         } else {
             registerOrChangeQrBtn.visibility = View.GONE
             lockQrBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.VISIBLE
+            permissionsHeaderText.visibility = View.GONE
+            deviceOwnerText.visibility = View.GONE
+            accessibilityStatusText.visibility = View.GONE
             openAccessibilityBtn.visibility = View.GONE
-            controllerUnlockBtn.visibility = View.GONE
-            studyNudgeSettingsBtn.visibility = View.GONE
-            stealthSettingsBtn.visibility = View.GONE
+            updatesHeaderText.visibility = View.GONE
             updateGithubBtn.visibility = View.GONE
             updateLocalApkBtn.visibility = View.GONE
             if (snap.isBreakActive) {
@@ -410,48 +394,6 @@ class KioskStatusDialogFragment : DialogFragment() {
                 }
             }
         }
-    }
-
-    private fun showControllerKeyCaptureDialog(ctx: Context) {
-        val existing = KioskControllerUnlockManager.getBinding(ctx)
-        val builder =
-            AlertDialog
-                .Builder(ctx)
-                .setTitle(R.string.kiosk_controller_capture_title)
-                .setMessage(R.string.kiosk_controller_capture_message)
-                .setNegativeButton(R.string.dialog_cancel, null)
-
-        if (existing != null) {
-            builder.setNeutralButton(R.string.kiosk_controller_capture_clear) { _, _ ->
-                KioskControllerUnlockManager.clearBinding(ctx)
-                showThemedToast(ctx, R.string.kiosk_controller_capture_cleared_toast, false)
-                refreshUi()
-            }
-        }
-
-        val captureDialog = builder.create()
-        captureDialog.setOnKeyListener { dialog, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                return@setOnKeyListener false
-            }
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val registered = KioskControllerUnlockManager.registerBinding(ctx, event)
-                if (registered != null) {
-                    showThemedToast(
-                        ctx,
-                        getString(R.string.kiosk_controller_capture_saved_toast, registered.formatDisplayLabel()),
-                        false,
-                    )
-                    dialog.dismiss()
-                    refreshUi()
-                } else {
-                    showThemedToast(ctx, R.string.kiosk_controller_capture_invalid_toast, false)
-                }
-                return@setOnKeyListener true
-            }
-            event.action == KeyEvent.ACTION_UP
-        }
-        captureDialog.show()
     }
 
     private fun checkAndPromptGithubUpdate(ctx: Context) {

@@ -81,9 +81,9 @@ import com.ichi2.anki.settings.enums.ToolbarPosition
 import com.ichi2.anki.snackbar.BaseSnackbarBuilderProvider
 import com.ichi2.anki.snackbar.SnackbarBuilder
 import com.ichi2.anki.snackbar.showSnackbar
+import com.ichi2.anki.stealth.AaHubDialogFragment
 import com.ichi2.anki.stealth.StealthSessionController
 import com.ichi2.anki.stealth.StealthStudyManager
-import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
 import com.ichi2.anki.stealth.StealthVolumeKeyHandler
 import com.ichi2.anki.ui.windows.reviewer.audiorecord.CheckPronunciationFragment
 import com.ichi2.anki.ui.windows.reviewer.whiteboard.WhiteboardFragment
@@ -325,13 +325,23 @@ class ReviewerFragment :
             binding.webViewLayout.setBackgroundColor(Color.BLACK)
         }
 
-        soundFeedback = ReviewerSoundFeedback(requireContext())
+        soundFeedback =
+            ReviewerSoundFeedback(
+                context = requireContext(),
+                shouldBlockAudio = {
+                    StealthStudyManager.shouldBlockSpeakerAudio(
+                        requireContext().applicationContext,
+                        forceRequireExternalAudio = isAodLockScreenMode,
+                    )
+                },
+            )
         val allowFaceDown = requireActivity() !is StudyNudgeOverlayActivity
         stealthController =
             StealthSessionController(
                 activity = requireActivity(),
                 allowFaceDownMonitor = allowFaceDown,
                 keepImmersiveOnOverlayExit = isAodLockScreenMode,
+                forceEarphonesOnly = isAodLockScreenMode,
                 onOverlayModeChanged = { mode ->
                     if (isAodLockScreenMode) {
                         (activity as? AodStudyHost)?.onAodOverlayModeChanged(mode)
@@ -569,12 +579,9 @@ class ReviewerFragment :
     override fun onMenuItemClick(item: MenuItem): Boolean {
         Timber.v("ReviewerFragment::onMenuItemClick %s", item)
         if (item.hasSubMenu()) return false
-        if (item.itemId == R.id.action_kiosk_mode) {
-            KioskStatusDialogFragment.show(parentFragmentManager)
-            return true
-        }
-        if (item.itemId == R.id.action_stealth_study) {
-            StealthStudySettingsDialogFragment.show(
+        if (item.itemId == R.id.action_aa_menu) {
+            AaHubDialogFragment.show(
+                context = requireContext(),
                 fragmentManager = parentFragmentManager,
                 onSettingsChanged = { stealthController?.refreshSettings() },
                 onQuickModeSelected = { mode -> stealthController?.setScreenMode(mode) },
@@ -665,8 +672,7 @@ class ReviewerFragment :
     private fun setupMenu() {
         binding.reviewerMenuView.apply {
             setup(lifecycle, viewModel)
-            addOverflowMenuItem(R.id.action_kiosk_mode, getString(R.string.kiosk_mode))
-            addOverflowMenuItem(R.id.action_stealth_study, getString(R.string.stealth_study_menu))
+            addOverflowMenuItem(R.id.action_aa_menu, getString(R.string.aa_menu_title))
             setOnMenuItemClickListener(this@ReviewerFragment)
         }
     }
@@ -1041,7 +1047,7 @@ class ReviewerFragment :
     }
 
     companion object {
-        const val ARG_AOD_LOCK_SCREEN_MODE = "aod_lock_screen_mode"
+        const val ARG_AOD_LOCK_SCREEN_MODE = com.ichi2.anki.previewer.CardViewerViewModel.ARG_AOD_LOCK_SCREEN_MODE
 
         fun newAodLockScreenInstance(): ReviewerFragment =
             ReviewerFragment().apply {

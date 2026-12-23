@@ -34,8 +34,7 @@
     <item type="id" name="action_reset_progress"/>
     <item type="id" name="action_browse"/>
     <item type="id" name="action_statistics"/>
-    <item type="id" name="action_kiosk_mode"/>
-    <item type="id" name="action_stealth_study"/>
+    <item type="id" name="action_aa_menu"/>
     <item type="id" name="action_lock_device"/>
     <item type="id" name="action_toggle_stealth_blackout"/>
     <item type="id" name="action_toggle_boss_key"/>

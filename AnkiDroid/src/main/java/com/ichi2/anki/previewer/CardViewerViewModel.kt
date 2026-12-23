@@ -11,6 +11,7 @@ import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.OnErrorListener
 import com.ichi2.anki.cardviewer.CardMediaPlayer
 import com.ichi2.anki.cardviewer.MediaErrorHandler
+import com.ichi2.anki.common.android.appContext
 import com.ichi2.anki.launchCatchingIO
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.TtsPlayer
@@ -19,6 +20,8 @@ import com.ichi2.anki.multimedia.replaceAvRefsWithPlayButtons
 import com.ichi2.anki.pages.AnkiServer
 import com.ichi2.anki.pages.PostRequestHandler
 import com.ichi2.anki.pages.PostRequestUri
+import com.ichi2.anki.stealth.AodCardFormatter
+import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -43,12 +46,16 @@ abstract class CardViewerViewModel(
 
     val showingAnswer = savedStateHandle.getMutableStateFlow(KEY_SHOWING_ANSWER, false)
 
+    protected val isAodLockScreenMode: Boolean
+        get() = savedStateHandle.get<Boolean>(ARG_AOD_LOCK_SCREEN_MODE) == true
+
     @VisibleForTesting
     internal var cardMediaPlayer =
         CardMediaPlayer(
             javascriptEvaluator = { launchCatchingIO { eval.emit(it) } },
             mediaErrorListener = mediaErrorHandler,
         ).also {
+            it.forceRequireExternalAudio = isAodLockScreenMode
             addCloseable(it)
         }
     abstract var currentCard: Deferred<Card>
@@ -110,6 +117,7 @@ abstract class CardViewerViewModel(
         replaceAvRefsWithPlayButtons(
             text = withCol { media.escapeMediaFilenames(text) },
             renderOutput = currentCard.await().let { card -> withCol { card.renderOutput(this) } },
+            forceHidePlayButtons = isAodLockScreenMode,
         )
 
     protected open suspend fun showQuestion() {
@@ -118,9 +126,17 @@ abstract class CardViewerViewModel(
 
         val card = currentCard.await()
         val questionData = withCol { card.question(this) }
-        val question = mungeQA(questionData)
-        val answer =
+        val rawQuestion = mungeQA(questionData)
+        val rawAnswer =
             withCol { media.escapeMediaFilenames(card.answer(this)) }
+        val (question, answer) =
+            if (isAodLockScreenMode) {
+                val mode = StealthStudyManager.getSettings(appContext).aodCardDisplayMode
+                AodCardFormatter.formatQuestionForAod(rawQuestion, mode) to
+                    AodCardFormatter.stripAudioAndMediaMarkup(rawAnswer)
+            } else {
+                rawQuestion to rawAnswer
+            }
 
         eval.emit("_showQuestion(${Json.encodeToString(question)}, ${Json.encodeToString(answer)}, '${bodyClass()}');")
     }
@@ -140,7 +156,15 @@ abstract class CardViewerViewModel(
 
         val card = currentCard.await()
         val answerData = withCol { card.answer(this) }
-        val answer = mungeQA(answerData)
+        val rawAnswer = mungeQA(answerData)
+        val answer =
+            if (isAodLockScreenMode) {
+                val mode = StealthStudyManager.getSettings(appContext).aodCardDisplayMode
+                val rawQuestion = mungeQA(withCol { card.question(this) })
+                AodCardFormatter.formatAnswerForAod(rawAnswer, rawQuestion, mode)
+            } else {
+                rawAnswer
+            }
 
         eval.emit("_showAnswer(${Json.encodeToString(answer)}, '${bodyClass()}');")
     }
@@ -157,5 +181,6 @@ abstract class CardViewerViewModel(
 
     companion object {
         private const val KEY_SHOWING_ANSWER = "showingAnswer"
+        const val ARG_AOD_LOCK_SCREEN_MODE = "aod_lock_screen_mode"
     }
 }

@@ -115,9 +115,9 @@ android {
         //
         // This ensures the correct ordering between the various types of releases (dev < alpha < beta < release) which is
         // needed for upgrades to be offered correctly.
-        versionCode=22503313
-        // If you change this to a new version, you probably also want to update .gradle/workflows/milestone.yml for the new version...
-        versionName="2.25.3-aa.13"
+        versionCode=22503314
+        // If you change this, please update the comment on versionCode above if required
+        versionName="2.25.3-aa.14"
         minSdk = libs.versions.minSdk.get().toInteger()
 
         // After #13695: change .tests_emulator.yml

@@ -19,23 +19,24 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
-import com.ichi2.anki.kiosk.KioskControllerUnlockManager
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
 import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
 import com.ichi2.anki.stealth.StealthStudyManager.FeedbackStyle
-import com.ichi2.anki.stealth.StealthStudyManager.StealthScreenMode
 import com.ichi2.anki.stealth.StealthStudyManager.StealthSettings
 import com.ichi2.anki.stealth.StealthStudyManager.VolumeButtonsMode
 import com.ichi2.anki.stealth.StealthStudyManager.VolumeDownLongAction
 
 /**
- * Configuration & quick-launch dialog for Stealth Study features (Digital Assistant integration,
- * Dead-Man Auto Advance + auto-Undo, stereo ear-sign panning & one-ear output, BT audio guard &
- * max volume cap, Eyewear removal stop-only pause, built-in Volume +/- controls, face-down lock,
- * OLED blackout, Boss-Key screen, and Lock-screen AOD study mode).
+ * Slimmed 4-section configuration dialog for in-study stealth features:
+ * 1. Auto Advance & Dead-Man Switch + auto-Undo
+ * 2. Audio, stereo ear-sign panning & open-ear safety (BT-only, volume cap, Eyewear pause)
+ * 3. Built-in phone Volume +/- answer mapping
+ * 4. Face-down blackout, lift-to-lock & Boss-Key disguise screen
+ *
+ * Quick actions and lock-screen AOD / launch shortcuts live in [AaHubDialogFragment] and
+ * [AodLockScreenSettingsDialogFragment].
  */
 class StealthStudySettingsDialogFragment : DialogFragment() {
-    var onQuickModeSelected: ((StealthScreenMode) -> Unit)? = null
     var onSettingsChanged: (() -> Unit)? = null
 
     private lateinit var deadManSwitch: MaterialSwitch
@@ -50,8 +51,6 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
     private lateinit var volumeDownLongBtn: MaterialButton
     private lateinit var faceDownSwitch: MaterialSwitch
     private lateinit var bossKeyStyleBtn: MaterialButton
-    private lateinit var lockScreenAodSwitch: MaterialSwitch
-    private lateinit var lockScreenAodBrightnessInput: EditText
 
     private var selectedFeedbackStyle = FeedbackStyle.EAR_SIGN
     private var selectedChannelMode = AudioChannelMode.STEREO_PANNING
@@ -80,24 +79,26 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             }
 
         fun addSectionTitle(resId: Int) {
-            val tv =
+            container.addView(
                 TextView(ctx).apply {
                     text = getString(resId)
                     textSize = 15f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(0, dp(14), 0, dp(4))
-                }
-            container.addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
         }
 
         fun addNote(resId: Int) {
-            val tv =
+            container.addView(
                 TextView(ctx).apply {
                     text = getString(resId)
                     textSize = 12.5f
                     setPadding(0, dp(2), 0, dp(6))
-                }
-            container.addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
         }
 
         fun addSwitch(
@@ -112,13 +113,14 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             }
 
         fun addFieldLabel(resId: Int) {
-            val tv =
+            container.addView(
                 TextView(ctx).apply {
                     text = getString(resId)
                     textSize = 13f
                     setPadding(0, dp(6), 0, 0)
-                }
-            container.addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
         }
 
         fun addNumberInput(initial: Int): EditText =
@@ -138,46 +140,15 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
                 container.addView(this, params)
             }
 
-        // Quick actions when opened from Reviewer
-        if (onQuickModeSelected != null) {
-            addSectionTitle(R.string.stealth_section_quick_actions)
-            addOutlinedButton().apply {
-                text = getString(R.string.stealth_action_start_blackout)
-                setOnClickListener {
-                    saveInputsOnly(ctx)
-                    onQuickModeSelected?.invoke(StealthScreenMode.BLACKOUT_MANUAL)
-                    dismissAllowingStateLoss()
-                }
-            }
-            addOutlinedButton().apply {
-                text = getString(R.string.stealth_action_start_boss_key)
-                setOnClickListener {
-                    saveInputsOnly(ctx)
-                    onQuickModeSelected?.invoke(StealthScreenMode.BOSS_KEY)
-                    dismissAllowingStateLoss()
-                }
-            }
-        }
-
-        // 1. Digital Assistant
-        addSectionTitle(R.string.stealth_section_assistant)
-        addNote(R.string.stealth_assistant_summary)
-        addOutlinedButton().apply {
-            text = getString(R.string.stealth_open_assistant_settings)
-            setOnClickListener {
-                StealthStudyManager.openDigitalAssistantSettings(ctx)
-            }
-        }
-
-        // 2. Dead-Man Switch + Auto-Undo
-        addSectionTitle(R.string.stealth_section_dead_man)
+        // 1. Auto Advance & Dead-Man Switch
+        addSectionTitle(R.string.stealth_dialog_section_aa)
         addNote(R.string.stealth_dead_man_summary)
         deadManSwitch = addSwitch(R.string.stealth_dead_man_enable, settings.deadManEnabled)
         addFieldLabel(R.string.stealth_dead_man_limit_label)
         deadManLimitInput = addNumberInput(settings.deadManLimitCards)
 
-        // 3. Stereo Ear-Sign & Channel Panning
-        addSectionTitle(R.string.stealth_section_audio_channel)
+        // 2. Audio, ear-sign & open-ear safety
+        addSectionTitle(R.string.stealth_dialog_section_audio)
         feedbackStyleBtn =
             addOutlinedButton().apply {
                 setOnClickListener { showFeedbackStyleDialog(ctx) }
@@ -186,17 +157,14 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             addOutlinedButton().apply {
                 setOnClickListener { showChannelModeDialog(ctx) }
             }
-
-        // 4. Open-Ear Audio Safety & Huawei Eyewear
-        addSectionTitle(R.string.stealth_section_safety)
         btOnlySwitch = addSwitch(R.string.stealth_bt_only_enable, settings.btAudioOnlyEnabled)
         volumeCapSwitch = addSwitch(R.string.stealth_volume_cap_enable, settings.volumeCapEnabled)
         addFieldLabel(R.string.stealth_volume_cap_percent_label)
         maxVolumeInput = addNumberInput(settings.maxVolumePercent)
         eyewearPauseSwitch = addSwitch(R.string.stealth_eyewear_pause_enable, settings.eyewearPauseOnRemoveEnabled)
 
-        // 5. Built-in Phone Volume Buttons (8BitDo low-battery fallback)
-        addSectionTitle(R.string.stealth_section_volume_buttons)
+        // 3. Built-in phone Volume +/- buttons
+        addSectionTitle(R.string.stealth_dialog_section_volume)
         addNote(R.string.stealth_volume_buttons_summary)
         volumeButtonsModeBtn =
             addOutlinedButton().apply {
@@ -207,46 +175,13 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
                 setOnClickListener { showVolumeDownLongDialog(ctx) }
             }
 
-        // 6. Face-Down Blackout, Lift-to-Lock & Boss-Key Screen
-        addSectionTitle(R.string.stealth_section_screen)
+        // 4. Face-down blackout, lift-to-lock & Boss-Key screen
+        addSectionTitle(R.string.stealth_dialog_section_screen)
         faceDownSwitch = addSwitch(R.string.stealth_face_down_enable, settings.faceDownStealthEnabled)
         bossKeyStyleBtn =
             addOutlinedButton().apply {
                 setOnClickListener { showBossKeyStyleDialog(ctx) }
             }
-
-        // 7. Lock-screen AOD Study (8BitDo & Quick Settings Tile)
-        addSectionTitle(R.string.stealth_section_lock_aod)
-        addNote(R.string.stealth_lock_aod_summary)
-        val controllerBinding = KioskControllerUnlockManager.getBinding(ctx)
-        val controllerStatusLabel =
-            controllerBinding?.formatDisplayLabel()
-                ?: getString(R.string.stealth_lock_aod_controller_unregistered)
-        container.addView(
-            TextView(ctx).apply {
-                text = getString(R.string.stealth_lock_aod_controller_status, controllerStatusLabel)
-                textSize = 12.5f
-                setPadding(0, dp(2), 0, dp(6))
-            },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
-        )
-        lockScreenAodSwitch = addSwitch(R.string.stealth_lock_aod_enable, settings.lockScreenAodEnabled)
-        addFieldLabel(R.string.stealth_lock_aod_brightness_label)
-        lockScreenAodBrightnessInput = addNumberInput(settings.lockScreenAodBrightnessPercent)
-        addOutlinedButton().apply {
-            text = getString(R.string.stealth_lock_aod_add_tile)
-            setOnClickListener {
-                LockScreenAodTileService.requestAddTile(ctx)
-            }
-        }
-        addOutlinedButton().apply {
-            text = getString(R.string.stealth_lock_aod_open_now)
-            setOnClickListener {
-                saveInputsOnly(ctx)
-                LockScreenAodStudyActivity.launch(ctx)
-                dismissAllowingStateLoss()
-            }
-        }
 
         refreshButtonLabels()
 
@@ -400,7 +335,7 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             }.show()
     }
 
-    private fun buildSettingsOrNull(): StealthSettings? {
+    private fun buildSettingsOrNull(ctx: Context): StealthSettings? {
         val deadManLimit =
             deadManLimitInput.text
                 .toString()
@@ -411,21 +346,14 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
                 .toString()
                 .trim()
                 .toIntOrNull()
-        val aodBrightness =
-            lockScreenAodBrightnessInput.text
-                .toString()
-                .trim()
-                .toIntOrNull()
         if (deadManLimit == null ||
             deadManLimit !in StealthStudyManager.MIN_DEAD_MAN_LIMIT_CARDS..StealthStudyManager.MAX_DEAD_MAN_LIMIT_CARDS ||
             maxVol == null ||
-            maxVol !in StealthStudyManager.MIN_MAX_VOLUME_PERCENT..StealthStudyManager.MAX_MAX_VOLUME_PERCENT ||
-            aodBrightness == null ||
-            aodBrightness !in StealthStudyManager.MIN_AOD_BRIGHTNESS_PERCENT..StealthStudyManager.MAX_AOD_BRIGHTNESS_PERCENT
+            maxVol !in StealthStudyManager.MIN_MAX_VOLUME_PERCENT..StealthStudyManager.MAX_MAX_VOLUME_PERCENT
         ) {
             return null
         }
-        return StealthSettings(
+        return StealthStudyManager.getSettings(ctx).copy(
             deadManEnabled = deadManSwitch.isChecked,
             deadManLimitCards = deadManLimit,
             feedbackStyle = selectedFeedbackStyle,
@@ -438,20 +366,11 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             volumeDownLongAction = selectedVolumeDownLong,
             faceDownStealthEnabled = faceDownSwitch.isChecked,
             bossKeyStyle = selectedBossKeyStyle,
-            lockScreenAodEnabled = lockScreenAodSwitch.isChecked,
-            lockScreenAodBrightnessPercent = aodBrightness,
         )
     }
 
-    private fun saveInputsOnly(ctx: Context) {
-        val built = buildSettingsOrNull() ?: return
-        StealthStudyManager.saveSettings(ctx, built)
-        StealthStudyManager.enforceVolumeCapIfNeeded(ctx)
-        onSettingsChanged?.invoke()
-    }
-
     private fun saveWithValidation(ctx: Context): Boolean {
-        val built = buildSettingsOrNull()
+        val built = buildSettingsOrNull(ctx)
         if (built == null) {
             showThemedToast(ctx, R.string.stealth_invalid_numbers, false)
             return false
@@ -469,19 +388,16 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
         fun show(
             fragmentManager: FragmentManager,
             onSettingsChanged: (() -> Unit)? = null,
-            onQuickModeSelected: ((StealthScreenMode) -> Unit)? = null,
         ) {
             if (fragmentManager.isStateSaved) return
             val existing = fragmentManager.findFragmentByTag(TAG) as? StealthStudySettingsDialogFragment
             if (existing != null) {
                 existing.onSettingsChanged = onSettingsChanged
-                existing.onQuickModeSelected = onQuickModeSelected
                 return
             }
             StealthStudySettingsDialogFragment()
                 .apply {
                     this.onSettingsChanged = onSettingsChanged
-                    this.onQuickModeSelected = onQuickModeSelected
                 }.show(fragmentManager, TAG)
         }
     }

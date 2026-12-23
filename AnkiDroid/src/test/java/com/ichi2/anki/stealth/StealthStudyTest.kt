@@ -17,8 +17,10 @@ import com.ichi2.anki.libanki.DeckConfig
 import com.ichi2.anki.libanki.SoundOrVideoTag
 import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.preferences.reviewer.ViewerAction
+import com.ichi2.anki.previewer.CardViewerViewModel
 import com.ichi2.anki.previewer.stdHtml
 import com.ichi2.anki.reviewer.CardSide
+import com.ichi2.anki.stealth.StealthStudyManager.AodCardDisplayMode
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
 import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
 import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
@@ -467,6 +469,9 @@ class StealthStudyTest : RobolectricTest() {
         assertTrue(aodHtml.contains("night-mode"))
         assertTrue(aodHtml.contains("background: #000000 !important;"))
         assertTrue(aodHtml.contains("grayscale(100%)"))
+        assertTrue(aodHtml.contains("display: flex !important;"))
+        assertTrue(aodHtml.contains("display: none !important;"))
+        assertTrue(aodHtml.contains(".aod-empty-side"))
     }
 
     @Test
@@ -518,4 +523,124 @@ class StealthStudyTest : RobolectricTest() {
         sun.performClick()
         assertEquals(listOf("moon", "planet", "sun"), clicks)
     }
+
+    @Test
+    fun `aod card display mode defaults to SINGLE_SIDE and persists round trip`() {
+        assertEquals(AodCardDisplayMode.SINGLE_SIDE, StealthStudyManager.getSettings(targetContext).aodCardDisplayMode)
+
+        StealthStudyManager.saveSettings(targetContext, StealthSettings(aodCardDisplayMode = AodCardDisplayMode.FRONT_ONLY))
+        assertEquals(AodCardDisplayMode.FRONT_ONLY, StealthStudyManager.getSettings(targetContext).aodCardDisplayMode)
+
+        StealthStudyManager.saveSettings(targetContext, StealthSettings(aodCardDisplayMode = AodCardDisplayMode.BACK_ONLY))
+        assertEquals(AodCardDisplayMode.BACK_ONLY, StealthStudyManager.getSettings(targetContext).aodCardDisplayMode)
+    }
+
+    @Test
+    fun `AodCardFormatter strips all audio and video tags while preserving text cloze and images`() {
+        val html =
+            """
+            <div class="front">Hello <span class="cloze">world</span>
+            <a class="replay-button soundLink" href="playsound:q:0"><span><svg class="playImage"><circle/></svg></span></a>
+            <a href="playsound:q:1">Play</a>
+            <audio src="a.mp3" controls></audio>
+            <video src="v.mp4" controls></video>
+            [sound:voice.mp3] [anki:play:q:0]
+            <img src="pic.png" />
+            </div>
+            """.trimIndent()
+        val stripped = AodCardFormatter.stripAudioAndMediaMarkup(html)
+        assertTrue(stripped.contains("Hello"))
+        assertTrue(stripped.contains("""class="cloze""""))
+        assertTrue(stripped.contains("""<img src="pic.png" />"""))
+        assertFalse(stripped.contains("replay-button"))
+        assertFalse(stripped.contains("playsound:"))
+        assertFalse(stripped.contains("<audio"))
+        assertFalse(stripped.contains("<video"))
+        assertFalse(stripped.contains("[sound:"))
+        assertFalse(stripped.contains("[anki:play:"))
+    }
+
+    @Test
+    fun `AodCardFormatter renders single side, front only, back only, cloze fallback, and audio-only placeholder`() {
+        val question = "<style>.card{color:red}</style>Front text [sound:q.mp3]"
+        val answer = "<style>.card{color:red}</style>Front text<hr id=answer>Back text [sound:a.mp3]"
+
+        // SINGLE_SIDE
+        assertEquals(
+            "<style>.card{color:red}</style>Front text",
+            AodCardFormatter.formatQuestionForAod(question, AodCardDisplayMode.SINGLE_SIDE),
+        )
+        assertEquals(
+            "<style>.card{color:red}</style>\nBack text",
+            AodCardFormatter.formatAnswerForAod(answer, question, AodCardDisplayMode.SINGLE_SIDE),
+        )
+
+        // FRONT_ONLY
+        assertEquals(
+            "<style>.card{color:red}</style>Front text",
+            AodCardFormatter.formatQuestionForAod(question, AodCardDisplayMode.FRONT_ONLY),
+        )
+        assertEquals(
+            "<style>.card{color:red}</style>Front text",
+            AodCardFormatter.formatAnswerForAod(answer, question, AodCardDisplayMode.FRONT_ONLY),
+        )
+
+        // BACK_ONLY
+        assertEquals(
+            AodCardFormatter.EMPTY_SIDE_PLACEHOLDER,
+            AodCardFormatter.formatQuestionForAod(question, AodCardDisplayMode.BACK_ONLY),
+        )
+        assertEquals(
+            "<style>.card{color:red}</style>\nBack text",
+            AodCardFormatter.formatAnswerForAod(answer, question, AodCardDisplayMode.BACK_ONLY),
+        )
+
+        // Cloze fallback when back extra after <hr id=answer> is empty
+        val clozeAnswer = "The <span class='cloze'>answer</span> is here<hr id=answer>"
+        assertEquals(
+            "The <span class='cloze'>answer</span> is here",
+            AodCardFormatter.formatAnswerForAod(clozeAnswer, "The [...] is here", AodCardDisplayMode.SINGLE_SIDE),
+        )
+
+        // No <hr id=answer> -> strip leading question prefix
+        val noHrAnswer = "<style>.x{}</style>Question text<br>Answer text"
+        assertEquals(
+            "<style>.x{}</style>\nAnswer text",
+            AodCardFormatter.formatAnswerForAod(noHrAnswer, "<style>.x{}</style>Question text", AodCardDisplayMode.SINGLE_SIDE),
+        )
+
+        // Audio-only card -> clean placeholder instead of blank screen
+        assertEquals(
+            AodCardFormatter.EMPTY_SIDE_PLACEHOLDER,
+            AodCardFormatter.formatQuestionForAod("[sound:only.mp3]", AodCardDisplayMode.SINGLE_SIDE),
+        )
+    }
+
+    @Test
+    fun `AOD mode forces earphones-only audio blocking even when global btAudioOnlyEnabled is false`() =
+        runTest {
+            addBasicNote("[sound:front.mp3]", "back")
+            StealthStudyManager.saveSettings(targetContext, StealthSettings(btAudioOnlyEnabled = false))
+            StealthStudyManager.externalAudioConnectedOverrideForTesting = false
+
+            assertFalse(StealthStudyManager.shouldBlockSpeakerAudio(targetContext, forceRequireExternalAudio = false))
+            assertTrue(StealthStudyManager.shouldBlockSpeakerAudio(targetContext, forceRequireExternalAudio = true))
+
+            val handle = SavedStateHandle(mapOf(CardViewerViewModel.ARG_AOD_LOCK_SCREEN_MODE to true))
+            val viewModel = ReviewerViewModel(handle).also { viewModelStore.put("aod_reviewer", it) }
+            assertTrue(viewModel.cardMediaPlayer.forceRequireExternalAudio)
+            viewModel.onPageFinished(false)
+            viewModel.awaitPageFinishedForTesting()
+            runCurrent()
+
+            viewModel.actionFeedbackFlow.test {
+                viewModel.executeAction(ViewerAction.PLAY_MEDIA)
+                viewModel.awaitActionsForTesting()
+                runCurrent()
+                assertEquals(targetContext.getString(R.string.stealth_bt_blocked_snackbar), awaitItem())
+            }
+
+            StealthStudyManager.externalAudioConnectedOverrideForTesting = true
+            assertFalse(StealthStudyManager.shouldBlockSpeakerAudio(targetContext, forceRequireExternalAudio = true))
+        }
 }

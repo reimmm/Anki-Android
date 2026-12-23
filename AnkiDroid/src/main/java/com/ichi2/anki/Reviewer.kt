@@ -138,9 +138,9 @@ import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.startup.ensureStorageIsReady
+import com.ichi2.anki.stealth.AaHubDialogFragment
 import com.ichi2.anki.stealth.StealthSessionController
 import com.ichi2.anki.stealth.StealthStudyManager
-import com.ichi2.anki.stealth.StealthStudySettingsDialogFragment
 import com.ichi2.anki.stealth.StealthVolumeKeyHandler
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
@@ -1047,9 +1047,9 @@ open class Reviewer :
             R.id.user_action_7 -> userAction(7)
             R.id.user_action_8 -> userAction(8)
             R.id.user_action_9 -> userAction(9)
-            R.id.action_kiosk_mode -> KioskStatusDialogFragment.show(supportFragmentManager)
-            R.id.action_stealth_study ->
-                StealthStudySettingsDialogFragment.show(
+            R.id.action_aa_menu ->
+                AaHubDialogFragment.show(
+                    context = this,
                     fragmentManager = supportFragmentManager,
                     onSettingsChanged = { stealthController?.refreshSettings() },
                     onQuickModeSelected = { mode -> stealthController?.setScreenMode(mode) },

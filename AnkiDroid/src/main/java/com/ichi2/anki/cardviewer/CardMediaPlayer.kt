@@ -74,6 +74,9 @@ class CardMediaPlayer : Closeable {
     private val ttsPlayer: Deferred<TtsPlayer>
     private val mediaErrorListener: MediaErrorListener
 
+    @Volatile
+    var forceRequireExternalAudio: Boolean = false
+
     @VisibleForTesting
     constructor(soundTagPlayer: SoundTagPlayer, ttsPlayer: Deferred<TtsPlayer>, mediaErrorListener: MediaErrorListener) {
         this.soundTagPlayer = soundTagPlayer
@@ -171,7 +174,10 @@ class CardMediaPlayer : Closeable {
 
     suspend fun playAllForSide(cardSide: CardSide) {
         if (!isEnabled) return
-        if (runCatching { StealthStudyManager.shouldBlockSpeakerAudio(appContext) }.getOrDefault(false)) {
+        if (runCatching {
+                StealthStudyManager.shouldBlockSpeakerAudio(appContext, forceRequireExternalAudio = forceRequireExternalAudio)
+            }.getOrDefault(false)
+        ) {
             Timber.d("Blocking CardMediaPlayer playback because no Bluetooth/external audio device is connected")
             return
         }
@@ -194,7 +200,10 @@ class CardMediaPlayer : Closeable {
 
     suspend fun playOne(tag: AvTag) {
         if (!isEnabled) return
-        if (runCatching { StealthStudyManager.shouldBlockSpeakerAudio(appContext) }.getOrDefault(false)) {
+        if (runCatching {
+                StealthStudyManager.shouldBlockSpeakerAudio(appContext, forceRequireExternalAudio = forceRequireExternalAudio)
+            }.getOrDefault(false)
+        ) {
             Timber.d("Blocking CardMediaPlayer single playback because no Bluetooth/external audio device is connected")
             return
         }

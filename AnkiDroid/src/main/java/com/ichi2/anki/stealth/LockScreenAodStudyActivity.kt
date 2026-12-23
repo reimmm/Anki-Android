@@ -72,6 +72,7 @@ class LockScreenAodStudyActivity :
     private var screenOffReceiverRegistered = false
     private var hasResumedOnce = false
     private var isAutoAdvanceActive = false
+    private var isShowingAnswer = false
     private var currentBatteryPercent = -1
     private var currentDueCount = 0
     private var burnInStep = 0
@@ -163,10 +164,19 @@ class LockScreenAodStudyActivity :
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        visibleCount.incrementAndGet()
+    }
+
+    override fun onStop() {
+        visibleCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         hasResumedOnce = true
-        visibleCount.incrementAndGet()
         applyAodBrightness()
         hideSystemBars()
         updateBatteryAndMeta()
@@ -178,7 +188,6 @@ class LockScreenAodStudyActivity :
     override fun onPause() {
         mainHandler.removeCallbacks(burnInShiftRunnable)
         mainHandler.removeCallbacks(idleReleaseRunnable)
-        visibleCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
         super.onPause()
     }
 
@@ -200,6 +209,8 @@ class LockScreenAodStudyActivity :
     }
 
     override fun onAodShowingAnswerChanged(showingAnswer: Boolean) {
+        isShowingAnswer = showingAnswer
+        updateMetaText()
         noteUserActivity()
     }
 
@@ -428,6 +439,15 @@ class LockScreenAodStudyActivity :
     }
 
     private fun updateMetaText() {
+        val displayMode = StealthStudyManager.getSettings(this).aodCardDisplayMode
+        val sideLabel =
+            when (displayMode) {
+                StealthStudyManager.AodCardDisplayMode.FRONT_ONLY -> getString(R.string.aod_side_front)
+                StealthStudyManager.AodCardDisplayMode.BACK_ONLY ->
+                    if (isShowingAnswer) getString(R.string.aod_side_back) else "•"
+                StealthStudyManager.AodCardDisplayMode.SINGLE_SIDE ->
+                    getString(if (isShowingAnswer) R.string.aod_side_back else R.string.aod_side_front)
+            }
         val battery = if (currentBatteryPercent in 0..100) currentBatteryPercent else 0
         val resId =
             if (isAutoAdvanceActive) {
@@ -435,7 +455,7 @@ class LockScreenAodStudyActivity :
             } else {
                 R.string.aod_lock_screen_battery_due
             }
-        metaTextView.text =
+        val baseMeta =
             if (currentBatteryPercent in 0..100) {
                 getString(resId, battery, currentDueCount)
             } else if (isAutoAdvanceActive) {
@@ -443,6 +463,7 @@ class LockScreenAodStudyActivity :
             } else {
                 "· $currentDueCount"
             }
+        metaTextView.text = "$baseMeta · $sideLabel"
     }
 
     private fun noteUserActivity() {
