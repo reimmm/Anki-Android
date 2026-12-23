@@ -39,6 +39,8 @@ import timber.log.Timber
 class StealthSessionController(
     private val activity: Activity,
     private val allowFaceDownMonitor: Boolean,
+    private val keepImmersiveOnOverlayExit: Boolean = false,
+    private val onOverlayModeChanged: ((StealthStudyManager.StealthScreenMode) -> Unit)? = null,
     private val host: Host,
 ) {
     interface Host {
@@ -244,10 +246,12 @@ class StealthSessionController(
                 attrs.screenBrightness = savedScreenBrightness
                 window.attributes = attrs
                 hasSavedBrightness = false
-                if (!Prefs.keepScreenOn) {
+                if (!keepImmersiveOnOverlayExit && !Prefs.keepScreenOn) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
-                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                if (!keepImmersiveOnOverlayExit) {
+                    WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                }
             }
             StealthStudyManager.StealthScreenMode.BLACKOUT_MANUAL,
             StealthStudyManager.StealthScreenMode.BLACKOUT_FACE_DOWN,
@@ -274,6 +278,7 @@ class StealthSessionController(
                 }
             }
         }
+        onOverlayModeChanged?.invoke(mode)
     }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {

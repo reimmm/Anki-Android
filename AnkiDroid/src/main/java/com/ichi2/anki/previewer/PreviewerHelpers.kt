@@ -31,18 +31,70 @@ fun stdHtml(
     context: Context = appContext,
     extraJsAssets: List<String> = emptyList(),
     nightMode: Boolean = false,
+    aodMode: Boolean = false,
 ): String {
     val languageDirectionality = if (LanguageUtils.appLanguageIsRTL()) "rtl" else "ltr"
-    val baseTheme = if (nightMode) "dark" else "light"
-    val docClass = if (nightMode) "night-mode" else ""
-    val rootNightMode = if (nightMode) "[class*=night-mode]" else ""
+    val effectiveNightMode = nightMode || aodMode
+    val baseTheme = if (effectiveNightMode) "dark" else "light"
+    val docClasses =
+        buildList {
+            if (effectiveNightMode) add("night-mode")
+            if (aodMode) add("aod-lock-screen")
+        }.joinToString(" ")
+    val rootAttr = if (aodMode) """ id="ankidroid-aod-root"""" else ""
+    val rootNightMode = if (effectiveNightMode) "[class*=night-mode]" else ""
 
-    val canvasColor = ThemeUtils.getThemeAttrColor(context, android.R.attr.colorBackground).toRGBHex()
-    val fgColor = ThemeUtils.getThemeAttrColor(context, android.R.attr.textColor).toRGBHex()
+    val canvasColor = if (aodMode) "#000000" else ThemeUtils.getThemeAttrColor(context, android.R.attr.colorBackground).toRGBHex()
+    val fgColor = if (aodMode) "#A8A8A8" else ThemeUtils.getThemeAttrColor(context, android.R.attr.textColor).toRGBHex()
     val colors = ":root$rootNightMode { --canvas: $canvasColor; --fg: $fgColor; }"
     // Preserve the system font size while scaling text and em-based layout together.
     val fontScale = context.resources.configuration.fontScale
     val fontScaleCss = if (fontScale != 1f) "html { zoom: $fontScale }" else ""
+    val aodCss =
+        if (aodMode) {
+            """
+            html#ankidroid-aod-root.aod-lock-screen,
+            html#ankidroid-aod-root.aod-lock-screen body,
+            html#ankidroid-aod-root.aod-lock-screen #qa,
+            html#ankidroid-aod-root.aod-lock-screen .card {
+                background: #000000 !important;
+                background-color: #000000 !important;
+                color: #A8A8A8 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa,
+            html#ankidroid-aod-root.aod-lock-screen #qa * {
+                background-color: transparent !important;
+                color: #A8A8A8 !important;
+                border-color: #262626 !important;
+                box-shadow: none !important;
+                text-shadow: none !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa .cloze {
+                color: #D8D8D8 !important;
+                font-weight: 600 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa a,
+            html#ankidroid-aod-root.aod-lock-screen #qa button {
+                color: #BDBDBD !important;
+                background: #101010 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa img,
+            html#ankidroid-aod-root.aod-lock-screen #qa svg,
+            html#ankidroid-aod-root.aod-lock-screen #qa canvas {
+                filter: grayscale(100%) brightness(0.52) contrast(1.05) !important;
+                opacity: 0.88 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa hr {
+                border-color: #262626 !important;
+                background-color: #262626 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa {
+                padding: 8px 6px !important;
+            }
+            """.trimIndent()
+        } else {
+            ""
+        }
 
     val jsAssets: List<String> =
         listOf(
@@ -59,7 +111,7 @@ fun stdHtml(
 
     return """
         <!DOCTYPE html>
-        <html class="$docClass" dir="$languageDirectionality" data-bs-theme="$baseTheme">
+        <html$rootAttr class="$docClasses" dir="$languageDirectionality" data-bs-theme="$baseTheme">
         <head>
             <title>AnkiDroid</title>
                 <link rel="stylesheet" type="text/css" href="file:///android_asset/backend/css/root-vars.css">
@@ -69,6 +121,7 @@ fun stdHtml(
                 .night-mode button { --canvas: #606060; --fg: #eee; }
                 $colors
                 $fontScaleCss
+                $aodCss
             </style>
         </head>
         <body class="${bodyClass()}">

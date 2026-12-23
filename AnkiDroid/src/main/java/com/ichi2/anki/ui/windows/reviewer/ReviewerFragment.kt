@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -154,11 +155,29 @@ class ReviewerFragment :
 
     private lateinit var tagsDialogFactory: TagsDialogFactory
 
+    interface AodStudyHost {
+        fun onAodCountsUpdated(
+            newCount: Int,
+            learnCount: Int,
+            reviewCount: Int,
+        )
+
+        fun onAodShowingAnswerChanged(showingAnswer: Boolean)
+
+        fun onAodAutoAdvanceChanged(enabled: Boolean)
+
+        fun onAodOverlayModeChanged(mode: StealthStudyManager.StealthScreenMode)
+    }
+
+    private val isAodLockScreenMode: Boolean
+        get() = arguments?.getBoolean(ARG_AOD_LOCK_SCREEN_MODE, false) == true
+
     override fun onLoadInitialHtml(): String =
         stdHtml(
             context = requireContext(),
             extraJsAssets = listOf("scripts/ankidroid-reviewer.js"),
-            nightMode = Themes.isNightTheme,
+            nightMode = if (isAodLockScreenMode) true else Themes.isNightTheme,
+            aodMode = isAodLockScreenMode,
         )
 
     override fun onStart() {
@@ -226,7 +245,9 @@ class ReviewerFragment :
         }
 
         setupBindings()
-        setupImmersiveMode()
+        if (!isAodLockScreenMode) {
+            setupImmersiveMode()
+        }
         setupTypeAnswer()
         setupAnswerButtons()
         setupCounts()
@@ -264,6 +285,9 @@ class ReviewerFragment :
             // focus on the whole layout so motion controllers can be captured
             // without navigating the other View elements
             binding.rootLayout.requestFocus()
+            if (isAodLockScreenMode) {
+                (activity as? AodStudyHost)?.onAodShowingAnswerChanged(showingAnswer)
+            }
         }
 
         // reset zoom if the card changes (incl. bury/suspend)
@@ -288,6 +312,18 @@ class ReviewerFragment :
         }
 
         binding.webViewContainer.setFrameStyle()
+        if (isAodLockScreenMode) {
+            binding.toolsLayout.isVisible = false
+            binding.answerArea.isVisible = false
+            binding.rootLayout.setBackgroundColor(Color.BLACK)
+            binding.mainLayout.setBackgroundColor(Color.BLACK)
+            binding.bottomLayout.setBackgroundColor(Color.BLACK)
+            binding.webViewContainer.setCardBackgroundColor(Color.BLACK)
+            binding.webViewContainer.cardElevation = 0f
+            binding.webViewContainer.radius = 0f
+            binding.webViewContainer.strokeWidth = 0
+            binding.webViewLayout.setBackgroundColor(Color.BLACK)
+        }
 
         soundFeedback = ReviewerSoundFeedback(requireContext())
         val allowFaceDown = requireActivity() !is StudyNudgeOverlayActivity
@@ -295,6 +331,12 @@ class ReviewerFragment :
             StealthSessionController(
                 activity = requireActivity(),
                 allowFaceDownMonitor = allowFaceDown,
+                keepImmersiveOnOverlayExit = isAodLockScreenMode,
+                onOverlayModeChanged = { mode ->
+                    if (isAodLockScreenMode) {
+                        (activity as? AodStudyHost)?.onAodOverlayModeChanged(mode)
+                    }
+                },
                 host =
                     object : StealthSessionController.Host {
                         override fun isStudyingActive(): Boolean =
@@ -341,8 +383,11 @@ class ReviewerFragment :
             soundFeedback?.playAutoAdvanceModeChanged(mode)
             stealthController?.syncPlaybackState()
         }
-        viewModel.isAutoAdvanceEnabledFlow.collectIn(lifecycleScope) {
+        viewModel.isAutoAdvanceEnabledFlow.collectIn(lifecycleScope) { enabled ->
             stealthController?.syncPlaybackState()
+            if (isAodLockScreenMode) {
+                (activity as? AodStudyHost)?.onAodAutoAdvanceChanged(enabled)
+            }
         }
         viewModel.isMediaPlayingFlow.collectIn(lifecycleScope) {
             stealthController?.syncPlaybackState()
@@ -372,7 +417,7 @@ class ReviewerFragment :
         }
 
         KioskManager.rewardEarnedFlow.flowWithLifecycle(lifecycle).collectIn(lifecycleScope) { rewardUpdate ->
-            if (rewardUpdate.grantedMinutes > 0 && stealthController?.isOverlayShowing() != true) {
+            if (rewardUpdate.grantedMinutes > 0 && !isAodLockScreenMode && stealthController?.isOverlayShowing() != true) {
                 val message =
                     getString(
                         R.string.kiosk_reward_earned_snackbar,
@@ -404,7 +449,7 @@ class ReviewerFragment :
             }
         }
 
-        if (Prefs.keepScreenOn) {
+        if (!isAodLockScreenMode && Prefs.keepScreenOn) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
@@ -601,6 +646,13 @@ class ReviewerFragment :
             .flowWithLifecycle(lifecycle)
             .collectLatestIn(lifecycleScope) { counts ->
                 binding.studyCounts.updateCounts(counts)
+                if (isAodLockScreenMode) {
+                    (activity as? AodStudyHost)?.onAodCountsUpdated(
+                        newCount = counts.new.toIntOrNull() ?: 0,
+                        learnCount = counts.learn.toIntOrNull() ?: 0,
+                        reviewCount = counts.review.toIntOrNull() ?: 0,
+                    )
+                }
             }
 
         lifecycleScope.launch {
@@ -800,7 +852,7 @@ class ReviewerFragment :
         viewModel.actionFeedbackFlow
             .flowWithLifecycle(lifecycle)
             .collectIn(lifecycleScope) { message ->
-                if (stealthController?.isOverlayShowing() != true) {
+                if (!isAodLockScreenMode && stealthController?.isOverlayShowing() != true) {
                     showSnackbar(message, duration = 500)
                 }
             }
@@ -974,7 +1026,31 @@ class ReviewerFragment :
         }
     }
 
+    fun triggerAodClockAnswer(isGood: Boolean) {
+        val action =
+            if (viewModel.showingAnswer.value) {
+                if (isGood) ViewerAction.ANSWER_GOOD else ViewerAction.ANSWER_AGAIN
+            } else {
+                ViewerAction.SHOW_ANSWER
+            }
+        viewModel.executeAction(action)
+    }
+
+    fun triggerAodBossKeyToggle() {
+        stealthController?.toggleBossKey()
+    }
+
     companion object {
+        const val ARG_AOD_LOCK_SCREEN_MODE = "aod_lock_screen_mode"
+
+        fun newAodLockScreenInstance(): ReviewerFragment =
+            ReviewerFragment().apply {
+                arguments =
+                    Bundle().apply {
+                        putBoolean(ARG_AOD_LOCK_SCREEN_MODE, true)
+                    }
+            }
+
         fun getIntent(context: Context): Intent = CardViewerActivity.getIntent(context, ReviewerFragment::class)
     }
 }

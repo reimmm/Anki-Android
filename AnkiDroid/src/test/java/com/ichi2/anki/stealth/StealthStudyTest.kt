@@ -2,6 +2,8 @@
 
 package com.ichi2.anki.stealth
 
+import android.content.ComponentName
+import android.content.Intent
 import android.view.KeyEvent
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
@@ -15,6 +17,7 @@ import com.ichi2.anki.libanki.DeckConfig
 import com.ichi2.anki.libanki.SoundOrVideoTag
 import com.ichi2.anki.libanki.TtsPlayer
 import com.ichi2.anki.preferences.reviewer.ViewerAction
+import com.ichi2.anki.previewer.stdHtml
 import com.ichi2.anki.reviewer.CardSide
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
 import com.ichi2.anki.stealth.StealthStudyManager.AutoAdvanceMode
@@ -89,6 +92,8 @@ class StealthStudyTest : RobolectricTest() {
                 volumeDownLongAction = VolumeDownLongAction.REPLAY_MEDIA,
                 faceDownStealthEnabled = false,
                 bossKeyStyle = BossKeyStyle.CALCULATOR,
+                lockScreenAodEnabled = false,
+                lockScreenAodBrightnessPercent = 999,
             )
         StealthStudyManager.saveSettings(targetContext, custom)
 
@@ -105,6 +110,8 @@ class StealthStudyTest : RobolectricTest() {
         assertEquals(VolumeDownLongAction.REPLAY_MEDIA, loaded.volumeDownLongAction)
         assertFalse(loaded.faceDownStealthEnabled)
         assertEquals(BossKeyStyle.CALCULATOR, loaded.bossKeyStyle)
+        assertFalse(loaded.lockScreenAodEnabled)
+        assertEquals(StealthStudyManager.MAX_AOD_BRIGHTNESS_PERCENT, loaded.lockScreenAodBrightnessPercent)
     }
 
     @Test
@@ -429,5 +436,86 @@ class StealthStudyTest : RobolectricTest() {
 
         assertEquals(listOf(true, false), answers)
         assertEquals(0, exitCount)
+    }
+
+    @Test
+    fun `lock screen AOD defaults and low brightness clamping work as expected`() {
+        val defaults = StealthStudyManager.getSettings(targetContext)
+        assertTrue(defaults.lockScreenAodEnabled)
+        assertEquals(StealthStudyManager.DEFAULT_AOD_BRIGHTNESS_PERCENT, defaults.lockScreenAodBrightnessPercent)
+
+        StealthStudyManager.saveSettings(targetContext, StealthSettings(lockScreenAodBrightnessPercent = 0))
+        assertEquals(
+            StealthStudyManager.MIN_AOD_BRIGHTNESS_PERCENT,
+            StealthStudyManager.getSettings(targetContext).lockScreenAodBrightnessPercent,
+        )
+
+        assertEquals(0.01f, LockScreenAodStudyActivity.brightnessFractionFromPercent(0))
+        assertEquals(0.15f, LockScreenAodStudyActivity.brightnessFractionFromPercent(15))
+        assertEquals(0.80f, LockScreenAodStudyActivity.brightnessFractionFromPercent(250))
+    }
+
+    @Test
+    fun `stdHtml injects pure black monochrome CSS only when aodMode is enabled`() {
+        val normalHtml = stdHtml(context = targetContext, nightMode = false, aodMode = false)
+        assertFalse(normalHtml.contains("ankidroid-aod-root"))
+        assertFalse(normalHtml.contains("aod-lock-screen"))
+
+        val aodHtml = stdHtml(context = targetContext, nightMode = false, aodMode = true)
+        assertTrue(aodHtml.contains("""id="ankidroid-aod-root""""))
+        assertTrue(aodHtml.contains("aod-lock-screen"))
+        assertTrue(aodHtml.contains("night-mode"))
+        assertTrue(aodHtml.contains("background: #000000 !important;"))
+        assertTrue(aodHtml.contains("grayscale(100%)"))
+    }
+
+    @Test
+    fun `lock screen AOD launch intent and burn-in shift stay bounded`() {
+        val intent = LockScreenAodStudyActivity.createLaunchIntent(targetContext)
+        assertEquals(LockScreenAodStudyActivity::class.java.name, intent.component?.className)
+        assertTrue((intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((intent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertTrue((intent.flags and Intent.FLAG_ACTIVITY_NO_ANIMATION) != 0)
+
+        for (step in -10..20) {
+            val (dx, dy) = LockScreenAodStudyActivity.computeBurnInShiftPx(step, density = 3f)
+            assertTrue(dx in -12f..12f, "dx out of bounds: $dx")
+            assertTrue(dy in -12f..12f, "dy out of bounds: $dy")
+        }
+    }
+
+    @Test
+    fun `lock screen AOD activity and quick settings tile are properly declared in manifest`() {
+        val pm = targetContext.packageManager
+        val activityInfo = pm.getActivityInfo(ComponentName(targetContext, LockScreenAodStudyActivity::class.java), 0)
+        assertFalse(activityInfo.exported)
+
+        val serviceInfo = pm.getServiceInfo(ComponentName(targetContext, LockScreenAodTileService::class.java), 0)
+        assertTrue(serviceInfo.exported)
+        assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", serviceInfo.permission)
+    }
+
+    @Test
+    fun `shared celestial row supports optional planet click and stays non-focusable`() {
+        val clicks = mutableListOf<String>()
+        val row =
+            StealthOverlayView.createCelestialRow(
+                context = targetContext,
+                onMoonClicked = { clicks.add("moon") },
+                onSunClicked = { clicks.add("sun") },
+                onPlanetClicked = { clicks.add("planet") },
+            )
+        assertFalse(row.isFocusable)
+        assertFalse(row.isFocusableInTouchMode)
+        val moon = row.findViewWithTag<android.view.View>(StealthOverlayView.TAG_CLOCK_MOON)
+        val planet = row.findViewWithTag<android.view.View>(StealthOverlayView.TAG_CLOCK_PLANET)
+        val sun = row.findViewWithTag<android.view.View>(StealthOverlayView.TAG_CLOCK_SUN)
+        assertFalse(moon.isFocusable)
+        assertFalse(planet.isFocusable)
+        assertFalse(sun.isFocusable)
+        moon.performClick()
+        planet.performClick()
+        sun.performClick()
+        assertEquals(listOf("moon", "planet", "sun"), clicks)
     }
 }

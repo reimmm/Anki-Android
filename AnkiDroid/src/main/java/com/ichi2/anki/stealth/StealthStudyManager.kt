@@ -35,6 +35,10 @@ object StealthStudyManager {
     const val MIN_MAX_VOLUME_PERCENT = 5
     const val MAX_MAX_VOLUME_PERCENT = 100
 
+    const val DEFAULT_AOD_BRIGHTNESS_PERCENT = 15
+    const val MIN_AOD_BRIGHTNESS_PERCENT = 1
+    const val MAX_AOD_BRIGHTNESS_PERCENT = 80
+
     private const val KEY_DEAD_MAN_ENABLED = "dead_man_enabled"
     private const val KEY_DEAD_MAN_LIMIT_CARDS = "dead_man_limit_cards"
     private const val KEY_FEEDBACK_STYLE = "feedback_style"
@@ -47,6 +51,8 @@ object StealthStudyManager {
     private const val KEY_VOLUME_DOWN_LONG_ACTION = "volume_down_long_action"
     private const val KEY_FACE_DOWN_STEALTH = "face_down_stealth"
     private const val KEY_BOSS_KEY_STYLE = "boss_key_style"
+    private const val KEY_LOCK_SCREEN_AOD_ENABLED = "lock_screen_aod_enabled"
+    private const val KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT = "lock_screen_aod_brightness_percent"
 
     enum class AutoAdvanceMode {
         OFF,
@@ -114,6 +120,8 @@ object StealthStudyManager {
         val volumeDownLongAction: VolumeDownLongAction = VolumeDownLongAction.UNDO,
         val faceDownStealthEnabled: Boolean = true,
         val bossKeyStyle: BossKeyStyle = BossKeyStyle.CLOCK,
+        val lockScreenAodEnabled: Boolean = true,
+        val lockScreenAodBrightnessPercent: Int = DEFAULT_AOD_BRIGHTNESS_PERCENT,
     )
 
     private val startedReviewerCount = AtomicInteger(0)
@@ -146,6 +154,11 @@ object StealthStudyManager {
             volumeDownLongAction = parseEnum(p.getString(KEY_VOLUME_DOWN_LONG_ACTION, null), VolumeDownLongAction.UNDO),
             faceDownStealthEnabled = p.getBoolean(KEY_FACE_DOWN_STEALTH, true),
             bossKeyStyle = parseEnum(p.getString(KEY_BOSS_KEY_STYLE, null), BossKeyStyle.CLOCK),
+            lockScreenAodEnabled = p.getBoolean(KEY_LOCK_SCREEN_AOD_ENABLED, true),
+            lockScreenAodBrightnessPercent =
+                p
+                    .getInt(KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT, DEFAULT_AOD_BRIGHTNESS_PERCENT)
+                    .coerceIn(MIN_AOD_BRIGHTNESS_PERCENT, MAX_AOD_BRIGHTNESS_PERCENT),
         )
     }
 
@@ -172,6 +185,11 @@ object StealthStudyManager {
             putString(KEY_VOLUME_DOWN_LONG_ACTION, settings.volumeDownLongAction.name)
             putBoolean(KEY_FACE_DOWN_STEALTH, settings.faceDownStealthEnabled)
             putString(KEY_BOSS_KEY_STYLE, settings.bossKeyStyle.name)
+            putBoolean(KEY_LOCK_SCREEN_AOD_ENABLED, settings.lockScreenAodEnabled)
+            putInt(
+                KEY_LOCK_SCREEN_AOD_BRIGHTNESS_PERCENT,
+                settings.lockScreenAodBrightnessPercent.coerceIn(MIN_AOD_BRIGHTNESS_PERCENT, MAX_AOD_BRIGHTNESS_PERCENT),
+            )
         }
     }
 

@@ -14,6 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.DeckPicker
 import com.ichi2.anki.Reviewer
+import com.ichi2.anki.stealth.LockScreenAodStudyActivity
+import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -80,6 +82,12 @@ class KioskControllerUnlockActivity : AppCompatActivity() {
         val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
         if (km == null || !km.isKeyguardLocked) {
             launchLastDeckAndFinish(showOverLockScreen = false)
+            return
+        }
+
+        if (StealthStudyManager.getSettings(this).lockScreenAodEnabled) {
+            LockScreenAodStudyActivity.launch(this)
+            finish()
             return
         }
 

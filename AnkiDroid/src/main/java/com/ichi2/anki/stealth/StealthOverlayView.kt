@@ -200,9 +200,11 @@ class StealthOverlayView(
         }
 
         val celestialRow =
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+            createCelestialRow(
+                context = context,
+                onMoonClicked = { onClockAnswerRequested?.invoke(false) },
+                onSunClicked = { onClockAnswerRequested?.invoke(true) },
+            ).apply {
                 layoutParams =
                     LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -213,65 +215,19 @@ class StealthOverlayView(
                     }
             }
 
-        fun pulseIcon(v: View) {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            v.animate().cancel()
-            v.alpha = 0.4f
-            v
-                .animate()
-                .alpha(1.0f)
-                .setDuration(120L)
-                .start()
-        }
-
-        val moonView =
-            CelestialIconView(context, CelestialType.MOON, 0xFF5E5E5E.toInt(), dp(24).toFloat()).apply {
-                tag = TAG_CLOCK_MOON
-                contentDescription = context.getString(R.string.stealth_boss_clock_moon_desc)
-                isClickable = true
-                isFocusable = false
-                setOnClickListener {
-                    pulseIcon(this)
-                    onClockAnswerRequested?.invoke(false)
-                }
-            }
-
-        val planetView =
-            CelestialIconView(context, CelestialType.PLANET, 0xFF3D3D3D.toInt(), dp(22).toFloat()).apply {
-                isClickable = false
-                isFocusable = false
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-
-        val sunView =
-            CelestialIconView(context, CelestialType.SUN, 0xFF5E5E5E.toInt(), dp(24).toFloat()).apply {
-                tag = TAG_CLOCK_SUN
-                contentDescription = context.getString(R.string.stealth_boss_clock_sun_desc)
-                isClickable = true
-                isFocusable = false
-                setOnClickListener {
-                    pulseIcon(this)
-                    onClockAnswerRequested?.invoke(true)
-                }
-            }
-
-        celestialRow.addView(moonView, LinearLayout.LayoutParams(dp(64), dp(64)))
-        celestialRow.addView(planetView, LinearLayout.LayoutParams(dp(44), dp(64)))
-        celestialRow.addView(sunView, LinearLayout.LayoutParams(dp(64), dp(64)))
-
         root.addView(container)
         root.addView(celestialRow)
         addView(root)
     }
 
-    private enum class CelestialType {
+    internal enum class CelestialType {
         MOON,
         PLANET,
         SUN,
     }
 
     @SuppressLint("ViewConstructor")
-    private class CelestialIconView(
+    internal class CelestialIconView(
         context: Context,
         private val type: CelestialType,
         color: Int,
@@ -548,7 +504,87 @@ class StealthOverlayView(
         private const val EXIT_TAP_WINDOW_MS = 1_500L
         private const val OVERLAY_ELEVATION = 1000f
         internal const val TAG_CLOCK_MOON = "stealth_clock_moon"
+        internal const val TAG_CLOCK_PLANET = "stealth_clock_planet"
         internal const val TAG_CLOCK_SUN = "stealth_clock_sun"
+
+        internal fun createCelestialRow(
+            context: Context,
+            onMoonClicked: () -> Unit,
+            onSunClicked: () -> Unit,
+            onPlanetClicked: (() -> Unit)? = null,
+        ): LinearLayout {
+            val density = context.resources.displayMetrics.density
+
+            fun dpPx(value: Int): Int = (value * density).toInt()
+
+            fun pulseIcon(v: View) {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                v.animate().cancel()
+                v.alpha = 0.4f
+                v
+                    .animate()
+                    .alpha(1.0f)
+                    .setDuration(120L)
+                    .start()
+            }
+
+            val row =
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                }
+
+            val moonView =
+                CelestialIconView(context, CelestialType.MOON, 0xFF5E5E5E.toInt(), dpPx(24).toFloat()).apply {
+                    tag = TAG_CLOCK_MOON
+                    contentDescription = context.getString(R.string.stealth_boss_clock_moon_desc)
+                    isClickable = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    setOnClickListener {
+                        pulseIcon(this)
+                        onMoonClicked()
+                    }
+                }
+
+            val planetView =
+                CelestialIconView(context, CelestialType.PLANET, 0xFF3D3D3D.toInt(), dpPx(22).toFloat()).apply {
+                    tag = TAG_CLOCK_PLANET
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    if (onPlanetClicked != null) {
+                        contentDescription = context.getString(R.string.aod_lock_screen_planet_desc)
+                        isClickable = true
+                        setOnClickListener {
+                            pulseIcon(this)
+                            onPlanetClicked()
+                        }
+                    } else {
+                        isClickable = false
+                        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }
+                }
+
+            val sunView =
+                CelestialIconView(context, CelestialType.SUN, 0xFF5E5E5E.toInt(), dpPx(24).toFloat()).apply {
+                    tag = TAG_CLOCK_SUN
+                    contentDescription = context.getString(R.string.stealth_boss_clock_sun_desc)
+                    isClickable = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    setOnClickListener {
+                        pulseIcon(this)
+                        onSunClicked()
+                    }
+                }
+
+            row.addView(moonView, LinearLayout.LayoutParams(dpPx(64), dpPx(64)))
+            row.addView(planetView, LinearLayout.LayoutParams(dpPx(44), dpPx(64)))
+            row.addView(sunView, LinearLayout.LayoutParams(dpPx(64), dpPx(64)))
+            return row
+        }
 
         @VisibleForTesting
         internal fun evaluateCalculatorExpression(

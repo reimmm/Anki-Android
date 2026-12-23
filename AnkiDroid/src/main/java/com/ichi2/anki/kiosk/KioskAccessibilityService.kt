@@ -14,6 +14,8 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import com.ichi2.anki.stealth.LockScreenAodStudyActivity
+import com.ichi2.anki.stealth.StealthStudyManager
 import timber.log.Timber
 
 /**
@@ -131,8 +133,13 @@ class KioskAccessibilityService : AccessibilityService() {
                 lastTriggerElapsedMs = now
                 consumedUnlockKeyCode = event.keyCode
                 consumedUnlockAtMs = now
-                Timber.i("Registered controller unlock key pressed (%s); launching last deck", binding.formatDisplayLabel())
-                KioskControllerUnlockActivity.launch(this)
+                if (StealthStudyManager.getSettings(this).lockScreenAodEnabled) {
+                    Timber.i("Registered controller unlock key pressed (%s); launching AOD lock-screen study", binding.formatDisplayLabel())
+                    LockScreenAodStudyActivity.launch(this)
+                } else {
+                    Timber.i("Registered controller unlock key pressed (%s); launching last deck", binding.formatDisplayLabel())
+                    KioskControllerUnlockActivity.launch(this)
+                }
             }
             return true
         }

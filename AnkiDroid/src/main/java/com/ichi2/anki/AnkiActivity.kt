@@ -145,11 +145,15 @@ open class AnkiActivity(
 
     private var appliedLockScreenFlags = false
 
+    protected open fun applyActivityTheme(savedInstanceState: Bundle?) {
+        Themes.setTheme(this, savedInstanceState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The hardware buttons should control the music volume
         volumeControlStream = AudioManager.STREAM_MUSIC
         // Set the theme
-        Themes.setTheme(this, savedInstanceState)
+        applyActivityTheme(savedInstanceState)
         disableXiaomiForceDarkMode(this)
         super.onCreate(savedInstanceState)
         appliedLockScreenFlags = KioskControllerUnlockManager.applyLockScreenFlagsIfNeeded(this, intent)

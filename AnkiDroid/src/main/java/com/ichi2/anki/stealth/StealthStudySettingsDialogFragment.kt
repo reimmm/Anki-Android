@@ -19,6 +19,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
+import com.ichi2.anki.kiosk.KioskControllerUnlockManager
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
 import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
 import com.ichi2.anki.stealth.StealthStudyManager.FeedbackStyle
@@ -31,7 +32,7 @@ import com.ichi2.anki.stealth.StealthStudyManager.VolumeDownLongAction
  * Configuration & quick-launch dialog for Stealth Study features (Digital Assistant integration,
  * Dead-Man Auto Advance + auto-Undo, stereo ear-sign panning & one-ear output, BT audio guard &
  * max volume cap, Eyewear removal stop-only pause, built-in Volume +/- controls, face-down lock,
- * OLED blackout, and Boss-Key screen).
+ * OLED blackout, Boss-Key screen, and Lock-screen AOD study mode).
  */
 class StealthStudySettingsDialogFragment : DialogFragment() {
     var onQuickModeSelected: ((StealthScreenMode) -> Unit)? = null
@@ -49,6 +50,8 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
     private lateinit var volumeDownLongBtn: MaterialButton
     private lateinit var faceDownSwitch: MaterialSwitch
     private lateinit var bossKeyStyleBtn: MaterialButton
+    private lateinit var lockScreenAodSwitch: MaterialSwitch
+    private lateinit var lockScreenAodBrightnessInput: EditText
 
     private var selectedFeedbackStyle = FeedbackStyle.EAR_SIGN
     private var selectedChannelMode = AudioChannelMode.STEREO_PANNING
@@ -211,6 +214,39 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             addOutlinedButton().apply {
                 setOnClickListener { showBossKeyStyleDialog(ctx) }
             }
+
+        // 7. Lock-screen AOD Study (8BitDo & Quick Settings Tile)
+        addSectionTitle(R.string.stealth_section_lock_aod)
+        addNote(R.string.stealth_lock_aod_summary)
+        val controllerBinding = KioskControllerUnlockManager.getBinding(ctx)
+        val controllerStatusLabel =
+            controllerBinding?.formatDisplayLabel()
+                ?: getString(R.string.stealth_lock_aod_controller_unregistered)
+        container.addView(
+            TextView(ctx).apply {
+                text = getString(R.string.stealth_lock_aod_controller_status, controllerStatusLabel)
+                textSize = 12.5f
+                setPadding(0, dp(2), 0, dp(6))
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        lockScreenAodSwitch = addSwitch(R.string.stealth_lock_aod_enable, settings.lockScreenAodEnabled)
+        addFieldLabel(R.string.stealth_lock_aod_brightness_label)
+        lockScreenAodBrightnessInput = addNumberInput(settings.lockScreenAodBrightnessPercent)
+        addOutlinedButton().apply {
+            text = getString(R.string.stealth_lock_aod_add_tile)
+            setOnClickListener {
+                LockScreenAodTileService.requestAddTile(ctx)
+            }
+        }
+        addOutlinedButton().apply {
+            text = getString(R.string.stealth_lock_aod_open_now)
+            setOnClickListener {
+                saveInputsOnly(ctx)
+                LockScreenAodStudyActivity.launch(ctx)
+                dismissAllowingStateLoss()
+            }
+        }
 
         refreshButtonLabels()
 
@@ -375,10 +411,17 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
                 .toString()
                 .trim()
                 .toIntOrNull()
+        val aodBrightness =
+            lockScreenAodBrightnessInput.text
+                .toString()
+                .trim()
+                .toIntOrNull()
         if (deadManLimit == null ||
             deadManLimit !in StealthStudyManager.MIN_DEAD_MAN_LIMIT_CARDS..StealthStudyManager.MAX_DEAD_MAN_LIMIT_CARDS ||
             maxVol == null ||
-            maxVol !in StealthStudyManager.MIN_MAX_VOLUME_PERCENT..StealthStudyManager.MAX_MAX_VOLUME_PERCENT
+            maxVol !in StealthStudyManager.MIN_MAX_VOLUME_PERCENT..StealthStudyManager.MAX_MAX_VOLUME_PERCENT ||
+            aodBrightness == null ||
+            aodBrightness !in StealthStudyManager.MIN_AOD_BRIGHTNESS_PERCENT..StealthStudyManager.MAX_AOD_BRIGHTNESS_PERCENT
         ) {
             return null
         }
@@ -395,6 +438,8 @@ class StealthStudySettingsDialogFragment : DialogFragment() {
             volumeDownLongAction = selectedVolumeDownLong,
             faceDownStealthEnabled = faceDownSwitch.isChecked,
             bossKeyStyle = selectedBossKeyStyle,
+            lockScreenAodEnabled = lockScreenAodSwitch.isChecked,
+            lockScreenAodBrightnessPercent = aodBrightness,
         )
     }
 

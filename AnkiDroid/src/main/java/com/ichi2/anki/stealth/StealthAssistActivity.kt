@@ -128,6 +128,12 @@ class StealthAssistActivity : AppCompatActivity() {
             return
         }
 
+        if (StealthStudyManager.getSettings(this).lockScreenAodEnabled) {
+            LockScreenAodStudyActivity.launch(this)
+            finish()
+            return
+        }
+
         if (!km.isDeviceLocked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             km.requestDismissKeyguard(
                 this,
