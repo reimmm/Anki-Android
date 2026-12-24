@@ -76,6 +76,7 @@ class LockScreenAodStudyActivity :
     private var currentDueCount = 0
     private var burnInStep = 0
 
+    private var rootContentView: View? = null
     private lateinit var shiftContainer: LinearLayout
     private lateinit var metaTextView: TextView
     private lateinit var fragmentContainer: FragmentContainerView
@@ -177,6 +178,7 @@ class LockScreenAodStudyActivity :
         super.onResume()
         hasResumedOnce = true
         applyAodBrightness()
+        applyAodLowRefreshRate()
         hideSystemBars()
         updateBatteryAndMeta()
         noteUserActivity()
@@ -225,6 +227,7 @@ class LockScreenAodStudyActivity :
     override fun onAodOverlayModeChanged(mode: StealthStudyManager.StealthScreenMode) {
         if (mode == StealthStudyManager.StealthScreenMode.NONE) {
             applyAodBrightness()
+            applyAodLowRefreshRate()
             hideSystemBars()
             noteUserActivity()
         }
@@ -386,7 +389,9 @@ class LockScreenAodStudyActivity :
         shiftContainer.addView(centerFrame)
         shiftContainer.addView(celestialFooter)
         root.addView(shiftContainer)
+        rootContentView = root
         setContentView(root)
+        applyAodLowRefreshRate()
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(systemBars() or displayCutout())
@@ -468,6 +473,54 @@ class LockScreenAodStudyActivity :
         window.attributes = attrs
     }
 
+    private fun applyAodLowRefreshRate() {
+        runCatching {
+            val activeDisplay =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    display
+                } else {
+                    @Suppress("DEPRECATION")
+                    windowManager.defaultDisplay
+                }
+            val currentMode = activeDisplay?.mode
+            val supportedModes = activeDisplay?.supportedModes
+            if (currentMode != null && supportedModes != null) {
+                val targetModeId =
+                    selectLowestRefreshRateModeId(
+                        currentMode =
+                            DisplayModeCandidate(
+                                modeId = currentMode.modeId,
+                                physicalWidth = currentMode.physicalWidth,
+                                physicalHeight = currentMode.physicalHeight,
+                                refreshRate = currentMode.refreshRate,
+                            ),
+                        supportedModes =
+                            supportedModes.map { mode ->
+                                DisplayModeCandidate(
+                                    modeId = mode.modeId,
+                                    physicalWidth = mode.physicalWidth,
+                                    physicalHeight = mode.physicalHeight,
+                                    refreshRate = mode.refreshRate,
+                                )
+                            },
+                    )
+                val attrs = window.attributes
+                if (attrs.preferredDisplayModeId != targetModeId) {
+                    attrs.preferredDisplayModeId = targetModeId
+                    window.attributes = attrs
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.setFrameRateBoostOnTouchEnabled(false)
+                window.setFrameRatePowerSavingsBalanced(true)
+                window.decorView.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_LOW)
+                rootContentView?.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_LOW)
+            }
+        }.onFailure { e ->
+            Timber.w(e, "Failed to apply low refresh rate for lock-screen AOD study")
+        }
+    }
+
     private fun hideSystemBars() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -543,6 +596,14 @@ class LockScreenAodStudyActivity :
         overridePendingTransition(0, 0)
     }
 
+    @VisibleForTesting
+    internal data class DisplayModeCandidate(
+        val modeId: Int,
+        val physicalWidth: Int,
+        val physicalHeight: Int,
+        val refreshRate: Float,
+    )
+
     companion object {
         private const val FRAGMENT_TAG = "lock_screen_aod_reviewer"
         private const val WAKE_LOCK_TIMEOUT_MS = 3_000L
@@ -599,5 +660,19 @@ class LockScreenAodStudyActivity :
             val (dxDp, dyDp) = BURN_IN_PATTERN[normalizedIndex]
             return (dxDp * density) to (dyDp * density)
         }
+
+        @VisibleForTesting
+        internal fun selectLowestRefreshRateModeId(
+            currentMode: DisplayModeCandidate,
+            supportedModes: List<DisplayModeCandidate>,
+        ): Int =
+            supportedModes
+                .filter { mode ->
+                    mode.physicalWidth == currentMode.physicalWidth &&
+                        mode.physicalHeight == currentMode.physicalHeight &&
+                        mode.refreshRate > 0f
+                }.minByOrNull { it.refreshRate }
+                ?.modeId
+                ?: currentMode.modeId
     }
 }

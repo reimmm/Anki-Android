@@ -115,9 +115,9 @@ android {
         //
         // This ensures the correct ordering between the various types of releases (dev < alpha < beta < release) which is
         // needed for upgrades to be offered correctly.
-        versionCode=22503315
+        versionCode=22503316
         // If you change this, please update the comment on versionCode above if required
-        versionName="2.25.3-aa.15"
+        versionName="2.25.3-aa.16"
         minSdk = libs.versions.minSdk.get().toInteger()
 
         // After #13695: change .tests_emulator.yml

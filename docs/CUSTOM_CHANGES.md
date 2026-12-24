@@ -6,7 +6,7 @@
 公式 Upstream（[`ankidroid/Anki-Android`](https://github.com/ankidroid/Anki-Android)）の安定版タグ **`v2.25.3` (`d9bf072f81`)** をベースに、ハンズフリー学習・Auto Advance（自動進行）・音声学習・Kiosk 専用端末化を追加したカスタムビルド（**AnkiDroid AA**）の全差分ドキュメントです。
 
 - **Upstream 比較リンク**: [`d9bf072f81...stable/v2.25.3-auto-advance`](https://github.com/reimmm/Anki-Android/compare/d9bf072f81...stable/v2.25.3-auto-advance)
-- **差分規模（`v2.25.3` からの純差分）**: **117 ファイル変更**（追加 13,786 行 / 削除 246 行、うち新規 Kiosk/ナッジ/端末管理パッケージ 18 ファイル・ステルス/AOD/AAハブパッケージ 18 ファイル・音声効果音/耳サインアセット 14 ファイル・単体テスト 15 ファイル）
+- **差分規模（`v2.25.3` からの純差分）**: **117 ファイル変更**（追加 13,894 行 / 削除 246 行、うち新規 Kiosk/ナッジ/端末管理パッケージ 18 ファイル・ステルス/AOD/AAハブパッケージ 18 ファイル・音声効果音/耳サインアセット 14 ファイル・単体テスト 15 ファイル）
 
 ---
 
@@ -16,7 +16,7 @@
 | :--- | :--- |
 | アプリ表示名 | `AnkiDroid AA` |
 | パッケージ名 (`applicationId`) | `com.ichi2.anki.autoadvance`（公式版 `com.ichi2.anki` と同一端末に共存インストール可能） |
-| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.15` / `versionCode = 322503315`） |
+| ベースバージョン | `v2.25.3`（現行ビルド: `versionName = 2.25.3-aa.16` / `versionCode = 322503316`） |
 | 対象 ABI / SDK | `arm64-v8a`（`minSdk = 24`, `targetSdk = 36`） |
 | ContentProvider Authority | `com.ichi2.anki.autoadvance.flashcards` |
 | DB 読み書き権限 | `com.ichi2.anki.autoadvance.permission.READ_WRITE_DATABASE` |
@@ -227,6 +227,7 @@ Android のロック画面を解除せず（PIN／指紋入力なし）に、有
   - `android:showWhenLocked="true"` ＋ `android:turnScreenOn="true"` ＋ `launchMode="singleInstance"` ＋ `excludeFromRecents="true"` で起動し、`DeckPicker` や他アプリを背後に積まないため、**閉じる／電源ボタンで画面オフ（`ACTION_SCREEN_OFF`）にするだけで安全にロック画面へ戻ります**（※端末再起動直後の初回ロック解除前のみ Android の暗号化仕様で起動不可）。
   - 上部に控えめな AOD 時計・日付・電池残量・残り枚数・`AA` インジケーター・非フォーカス可能な閉じるボタン（`×`）を配置し、下部に共有化したモノクロの **月（解答表示／Again）・惑星（Boss-Key 時計擬装切替）・太陽（解答表示／Good）** アイコン（`StealthOverlayView.createCelestialRow`）を配置。
   - 60 秒ごとに `±4dp` の微小ピクセルシフト（焼き付き軽減）を行い、無操作 120 秒（Auto Advance 中を除く）で `FLAG_KEEP_SCREEN_ON` を解除して自然消灯します。
+  - **低リフレッシュレート優先・省電力ヒント（`aa.16`）**: AOD 画面表示中のみ `display.supportedModes` から**同一解像度で最小リフレッシュレート**のモードを `window.attributes.preferredDisplayModeId` に設定（高リフレッシュレート張り付き防止）。API 35+ では `setFrameRateBoostOnTouchEnabled(false)` / `setFrameRatePowerSavingsBalanced(true)` / `REQUESTED_FRAME_RATE_CATEGORY_LOW` を併用します（※OS 純正 Doze 1Hz 固定とは異なり通常表示範囲の省電力化）。
 - **カード表示の AOD モノクロ化（`stdHtml(..., aodMode = true)`, `ReviewerFragment.newAodLockScreenInstance()`）**:
   - `#ankidroid-aod-root.aod-lock-screen` スコープの高優先度 CSS により、テンプレート固有の背景色や画像も純黒 `#000000`＋控えめなモノクログレー（画像はグレースケール・低輝度）に統一し、ツールバー・回答ボタン・明るいスナックバーを非表示化。
   - 8BitDo コントローラの全キーバインド・スマホ本体の音量＋／－マッピング・ステレオ耳サイン・Auto Advance 設定がそのまま動作します（ヘッダー／フッター部品はすべて `isFocusable = false` のため誤フォーカス・誤クリックなし）。
@@ -322,7 +323,8 @@ Android のロック画面を解除せず（PIN／指紋入力なし）に、有
 | `8b3da4613c` | 2026-12-19 | `feat(stealth): stop AA on screen lock/app switch and add AOD celestial answer icons (aa.12)` |
 | `5ad62d1e05` | 2026-12-23 | `feat(stealth): add lock-screen AOD study mode for 8BitDo and Quick Settings tile (aa.13)` |
 | `bb146aa413` | 2026-12-23 | `feat(aod,menu): single-side media-free AOD cards, earphones-only audio, and unified AA menu (aa.14)` |
-| `HEAD` | 2026-12-23 | `refactor(aod,menu): restore aa.13 AOD design and regroup AA menu into 6 role-based categories (aa.15)` |
+| `db70432ed7` | 2026-12-23 | `refactor(aod,menu): restore aa.13 AOD design and regroup AA menu into 6 role-based categories (aa.15)` |
+| `HEAD` | 2026-12-24 | `feat(aod): prefer lowest same-resolution refresh rate and low frame-rate hints in AOD mode (aa.16)` |
 
 ### 6.2 GitHub Releases
 
@@ -342,6 +344,7 @@ Android のロック画面を解除せず（PIN／指紋入力なし）に、有
 | [`v2.25.3-aa.12`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.12) | `8b3da4613c` | 画面ロック（`ACTION_SCREEN_OFF`）・アプリ切替（`onStop`）時の Auto Advance 自動 OFF＆音声停止、AOD 時計擬装画面への極細モノクロ天体アイコン（月=解答表示/Again・中央=環付き惑星・太陽=解答表示/Good）追加 |
 | [`v2.25.3-aa.13`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.13) | `5ad62d1e05` | ロック画面 AOD 風学習モード（`LockScreenAodStudyActivity`）、クイック設定タイル「Anki AOD」（`LockScreenAodTileService`）、8BitDo ロック画面起動キー／デジタルアシスタントからの直接起動、純黒 OLED カード CSS・60秒焼き付き防止シフト・月/惑星/太陽フッターアイコン追加 |
 | [`v2.25.3-aa.14`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.14) | `bb146aa413` | AOD 専用片面カード表示（`SINGLE_SIDE` / `FRONT_ONLY` / `BACK_ONLY`・中央揃え・`表`/`裏` 表示）、AOD 中の音声/動画タグ完全非表示、AOD 中イヤホン限定音声ガード強制、`AnkiDroid AA` 統合メニューハブ（4カテゴリ＋AOD専用設定＋スリム化ステルス/Kioskダイアログ）への再編 |
-| [`v2.25.3-aa.15`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.15) | 最新 | AOD カードデザインを `aa.13` へ復元（片面専用モード・中央揃え・細字・`表`/`裏` 表示を撤廃し、音声タグ非表示とイヤホン限定音声のみ維持）、`AnkiDroid AA` 統合メニューを役割別 2 見出し・6 グループ構成（共通 `AaDialogUi`・ユーザー補助一元化・`Prefs` 同期）へ再編 |
+| [`v2.25.3-aa.15`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.15) | `db70432ed7` | AOD カードデザインを `aa.13` へ復元（片面専用モード・中央揃え・細字・`表`/`裏` 表示を撤廃し、音声タグ非表示とイヤホン限定音声のみ維持）、`AnkiDroid AA` 統合メニューを役割別 2 見出し・6 グループ構成（共通 `AaDialogUi`・ユーザー補助一元化・`Prefs` 同期）へ再編 |
+| [`v2.25.3-aa.16`](https://github.com/reimmm/Anki-Android/releases/tag/v2.25.3-aa.16) | 最新 | ロック画面 AOD 表示中の低リフレッシュレート最適化（同一解像度の最小 `refreshRate` モード優先＋API 35+ `REQUESTED_FRAME_RATE_CATEGORY_LOW` / タッチブースト無効化 / 省電力フレームレート有効化） |
 
 Assisted-by: Antigravity

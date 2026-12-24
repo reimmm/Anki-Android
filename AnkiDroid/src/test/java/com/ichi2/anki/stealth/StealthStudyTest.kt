@@ -642,4 +642,50 @@ class StealthStudyTest : RobolectricTest() {
             StealthStudyManager.externalAudioConnectedOverrideForTesting = true
             assertFalse(StealthStudyManager.shouldBlockSpeakerAudio(targetContext, forceRequireExternalAudio = true))
         }
+
+    @Test
+    fun `lock screen AOD selects lowest refresh rate mode matching current resolution`() {
+        val current =
+            LockScreenAodStudyActivity.DisplayModeCandidate(
+                modeId = 1,
+                physicalWidth = 1080,
+                physicalHeight = 2400,
+                refreshRate = 120f,
+            )
+        val candidates =
+            listOf(
+                current,
+                LockScreenAodStudyActivity.DisplayModeCandidate(modeId = 2, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 60f),
+                LockScreenAodStudyActivity.DisplayModeCandidate(modeId = 3, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 24f),
+                LockScreenAodStudyActivity.DisplayModeCandidate(modeId = 4, physicalWidth = 720, physicalHeight = 1600, refreshRate = 10f),
+                LockScreenAodStudyActivity.DisplayModeCandidate(modeId = 5, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 0f),
+                LockScreenAodStudyActivity.DisplayModeCandidate(modeId = 6, physicalWidth = 1080, physicalHeight = 2400, refreshRate = -1f),
+            )
+        assertEquals(3, LockScreenAodStudyActivity.selectLowestRefreshRateModeId(current, candidates))
+
+        assertEquals(
+            current.modeId,
+            LockScreenAodStudyActivity.selectLowestRefreshRateModeId(current, emptyList()),
+        )
+        assertEquals(
+            current.modeId,
+            LockScreenAodStudyActivity.selectLowestRefreshRateModeId(
+                current,
+                listOf(
+                    LockScreenAodStudyActivity.DisplayModeCandidate(
+                        modeId = 4,
+                        physicalWidth = 720,
+                        physicalHeight = 1600,
+                        refreshRate = 10f,
+                    ),
+                    LockScreenAodStudyActivity.DisplayModeCandidate(
+                        modeId = 5,
+                        physicalWidth = 1080,
+                        physicalHeight = 2400,
+                        refreshRate = 0f,
+                    ),
+                ),
+            ),
+        )
+    }
 }
