@@ -4,11 +4,7 @@ package com.ichi2.anki.kiosk
 
 import android.app.Activity
 import android.app.Dialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +14,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -27,42 +22,31 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.ichi2.anki.BuildConfig
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.kiosk.KioskQrScannerActivity.ScanMode
-import kotlinx.coroutines.Dispatchers
+import com.ichi2.anki.stealth.AaDialogUi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Control dialog for Kiosk mode: organized into 3 sections:
- * 1. Kiosk lock status, QR key & review reward break controls
- * 2. System permissions (Device Owner ADB command & Accessibility status)
- * 3. Device Owner / local APK self-updates
+ * Group 5 (`AnkiDroid AA` > Habits & device management): Kiosk lock status, QR key, and reward
+ * break controls. System permissions and app self-updates live in [AaSystemDialogFragment].
  */
 class KioskStatusDialogFragment : DialogFragment() {
     private val uiHandler = Handler(Looper.getMainLooper())
 
     private lateinit var statusLineText: TextView
-    private lateinit var deviceOwnerText: TextView
     private lateinit var qrStatusText: TextView
-    private lateinit var accessibilityStatusText: TextView
-    private lateinit var permissionsHeaderText: TextView
-    private lateinit var updatesHeaderText: TextView
+    private lateinit var deviceOwnerHintText: TextView
     private lateinit var rewardRuleText: TextView
     private lateinit var rewardProgressText: TextView
     private lateinit var rewardProgressBar: LinearProgressIndicator
     private lateinit var bankedBreakText: TextView
-    private lateinit var copyAdbBtn: MaterialButton
     private lateinit var registerOrChangeQrBtn: MaterialButton
     private lateinit var lockQrBtn: MaterialButton
     private lateinit var startBreakBtn: MaterialButton
     private lateinit var endBreakEarlyBtn: MaterialButton
     private lateinit var unlockQrBtn: MaterialButton
-    private lateinit var openAccessibilityBtn: MaterialButton
-    private lateinit var updateGithubBtn: MaterialButton
-    private lateinit var updateLocalApkBtn: MaterialButton
 
     private val refreshTick =
         object : Runnable {
@@ -88,170 +72,56 @@ class KioskStatusDialogFragment : DialogFragment() {
             }
         }
 
-    private val localApkPickerLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null && isAdded && context != null) {
-                installLocalApkUri(requireContext(), uri)
-            }
-        }
-
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val ctx = requireContext()
-        val density = ctx.resources.displayMetrics.density
+        val ui = AaDialogUi(ctx)
+        val (scrollView, container) = ui.createScrollableContainer(paddingHorizontalDp = 24)
 
-        fun dp(value: Int): Int = (value * density).toInt()
+        // 1. Kiosk lock & QR key
+        ui.addSectionHeader(container, R.string.kiosk_section_lock, isFirst = true)
+        statusLineText = ui.addStatusRow(container, bold = true)
+        qrStatusText = ui.addStatusRow(container)
+        deviceOwnerHintText = ui.addDescription(container, R.string.kiosk_device_owner_hint)
 
-        val container =
-            LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(24), dp(12), dp(24), dp(8))
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        lockQrBtn =
+            ui.addPrimaryButton(container, getString(R.string.kiosk_action_lock_qr)) {
+                showLockRewardConfigDialog(ctx)
             }
-
-        fun addSectionTitle(resId: Int): TextView =
-            TextView(ctx)
-                .apply {
-                    text = getString(resId)
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(0, dp(12), 0, dp(4))
-                }.also {
-                    container.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        startBreakBtn =
+            ui.addPrimaryButton(container) {
+                val act = activity ?: return@addPrimaryButton
+                if (KioskManager.startBreak(act) > 0L) {
+                    dismissAllowingStateLoss()
                 }
-
-        fun addInfoText(bold: Boolean = false): TextView =
-            TextView(ctx).apply {
-                textSize = if (bold) 16f else 14f
-                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(3), 0, dp(3))
-                setTextIsSelectable(true)
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+        endBreakEarlyBtn =
+            ui.addPrimaryButton(container, getString(R.string.kiosk_action_end_break_early)) {
+                KioskManager.endBreakEarlyAndRelock(ctx)
+                dismissAllowingStateLoss()
+            }
+        unlockQrBtn =
+            ui.addPrimaryButton(container, getString(R.string.kiosk_action_unlock_qr)) {
+                qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.UNLOCK))
+            }
+        registerOrChangeQrBtn =
+            ui.addOutlinedButton(container) {
+                qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.REGISTER_KEY))
             }
 
-        fun addPrimaryButton(): MaterialButton =
-            MaterialButton(ctx).apply {
-                val params =
-                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                        topMargin = dp(6)
-                    }
-                container.addView(this, params)
-            }
-
-        fun addSecondaryButton(): MaterialButton =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                val params =
-                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                        topMargin = dp(6)
-                    }
-                container.addView(this, params)
-            }
-
-        // 1. Kiosk lock & reward break time
-        addSectionTitle(R.string.kiosk_section_lock)
-        statusLineText = addInfoText(bold = true)
-        qrStatusText = addInfoText()
-        rewardRuleText = addInfoText()
-        rewardProgressText = addInfoText()
-
+        // 2. Reward break time
+        ui.addSectionHeader(container, R.string.kiosk_section_reward)
+        rewardRuleText = ui.addStatusRow(container)
+        rewardProgressText = ui.addStatusRow(container)
         rewardProgressBar =
             LinearProgressIndicator(ctx).apply {
                 val params =
                     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                        topMargin = dp(4)
-                        bottomMargin = dp(6)
+                        topMargin = ui.dp(4)
+                        bottomMargin = ui.dp(6)
                     }
                 container.addView(this, params)
             }
-
-        bankedBreakText = addInfoText(bold = true)
-
-        lockQrBtn =
-            addPrimaryButton().apply {
-                text = getString(R.string.kiosk_action_lock_qr)
-                setOnClickListener {
-                    showLockRewardConfigDialog(ctx)
-                }
-            }
-
-        startBreakBtn =
-            addPrimaryButton().apply {
-                setOnClickListener {
-                    val act = activity ?: return@setOnClickListener
-                    if (KioskManager.startBreak(act) > 0L) {
-                        dismissAllowingStateLoss()
-                    }
-                }
-            }
-
-        endBreakEarlyBtn =
-            addPrimaryButton().apply {
-                text = getString(R.string.kiosk_action_end_break_early)
-                setOnClickListener {
-                    KioskManager.endBreakEarlyAndRelock(ctx)
-                    dismissAllowingStateLoss()
-                }
-            }
-
-        unlockQrBtn =
-            addPrimaryButton().apply {
-                text = getString(R.string.kiosk_action_unlock_qr)
-                setOnClickListener {
-                    qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.UNLOCK))
-                }
-            }
-
-        registerOrChangeQrBtn =
-            addSecondaryButton().apply {
-                setOnClickListener {
-                    qrScanLauncher.launch(KioskQrScannerActivity.createIntent(ctx, ScanMode.REGISTER_KEY))
-                }
-            }
-
-        // 2. System permissions
-        permissionsHeaderText = addSectionTitle(R.string.kiosk_section_permissions)
-        deviceOwnerText = addInfoText()
-        copyAdbBtn =
-            addSecondaryButton().apply {
-                text = getString(R.string.kiosk_action_copy_adb)
-                setOnClickListener {
-                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    val cmd = KioskManager.getAdbDeviceOwnerCommand(ctx)
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("adb_device_owner", cmd))
-                    showThemedToast(ctx, R.string.kiosk_adb_copied, true)
-                }
-            }
-        accessibilityStatusText = addInfoText()
-        openAccessibilityBtn =
-            addSecondaryButton().apply {
-                text = getString(R.string.kiosk_action_open_accessibility)
-                setOnClickListener {
-                    KioskAccessibilityService.openAccessibilitySettings(ctx)
-                }
-            }
-
-        // 3. App updates
-        updatesHeaderText = addSectionTitle(R.string.kiosk_section_updates)
-        updateGithubBtn =
-            addSecondaryButton().apply {
-                text = getString(R.string.kiosk_action_update_github)
-                setOnClickListener {
-                    checkAndPromptGithubUpdate(ctx)
-                }
-            }
-        updateLocalApkBtn =
-            addSecondaryButton().apply {
-                text = getString(R.string.kiosk_action_update_local_apk)
-                setOnClickListener {
-                    localApkPickerLauncher.launch(
-                        arrayOf("application/vnd.android.package-archive", "application/octet-stream"),
-                    )
-                }
-            }
-
-        val scrollView =
-            ScrollView(ctx).apply {
-                addView(container)
-            }
+        bankedBreakText = ui.addStatusRow(container, bold = true)
 
         refreshUi()
 
@@ -293,13 +163,6 @@ class KioskStatusDialogFragment : DialogFragment() {
                 else -> getString(R.string.kiosk_status_unlocked)
             }
 
-        deviceOwnerText.text =
-            if (snap.isDeviceOwner) {
-                getString(R.string.kiosk_device_owner_active)
-            } else {
-                getString(R.string.kiosk_device_owner_inactive, KioskManager.getAdbDeviceOwnerCommand(ctx))
-            }
-
         qrStatusText.text =
             if (snap.hasQrKey) {
                 getString(R.string.kiosk_qr_status_registered)
@@ -307,15 +170,8 @@ class KioskStatusDialogFragment : DialogFragment() {
                 getString(R.string.kiosk_qr_status_unregistered)
             }
 
-        val accessibilityActive = KioskAccessibilityService.isRunning()
-        accessibilityStatusText.text =
-            getString(
-                if (accessibilityActive) {
-                    R.string.kiosk_accessibility_status_active
-                } else {
-                    R.string.kiosk_accessibility_status_inactive
-                },
-            )
+        deviceOwnerHintText.visibility =
+            if (!snap.isDeviceOwner && !snap.isLocked) View.VISIBLE else View.GONE
 
         rewardRuleText.text =
             getString(
@@ -341,8 +197,6 @@ class KioskStatusDialogFragment : DialogFragment() {
                 KioskManager.formatDuration(snap.bankedBreakMillis),
             )
 
-        copyAdbBtn.visibility = if (!snap.isDeviceOwner && !snap.isLocked) View.VISIBLE else View.GONE
-
         if (!snap.isLocked) {
             registerOrChangeQrBtn.visibility = View.VISIBLE
             registerOrChangeQrBtn.text =
@@ -353,30 +207,10 @@ class KioskStatusDialogFragment : DialogFragment() {
             startBreakBtn.visibility = View.GONE
             endBreakEarlyBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.GONE
-
-            permissionsHeaderText.visibility = View.VISIBLE
-            deviceOwnerText.visibility = View.VISIBLE
-            accessibilityStatusText.visibility = View.VISIBLE
-            openAccessibilityBtn.visibility =
-                if (!accessibilityActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
-                }
-            updatesHeaderText.visibility = View.VISIBLE
-            updateGithubBtn.visibility = View.VISIBLE
-            updateLocalApkBtn.visibility = View.VISIBLE
         } else {
             registerOrChangeQrBtn.visibility = View.GONE
             lockQrBtn.visibility = View.GONE
             unlockQrBtn.visibility = View.VISIBLE
-            permissionsHeaderText.visibility = View.GONE
-            deviceOwnerText.visibility = View.GONE
-            accessibilityStatusText.visibility = View.GONE
-            openAccessibilityBtn.visibility = View.GONE
-            updatesHeaderText.visibility = View.GONE
-            updateGithubBtn.visibility = View.GONE
-            updateLocalApkBtn.visibility = View.GONE
             if (snap.isBreakActive) {
                 startBreakBtn.visibility = View.GONE
                 endBreakEarlyBtn.visibility = View.VISIBLE
@@ -393,185 +227,6 @@ class KioskStatusDialogFragment : DialogFragment() {
                     startBreakBtn.visibility = View.GONE
                 }
             }
-        }
-    }
-
-    private fun checkAndPromptGithubUpdate(ctx: Context) {
-        val checkingDialog =
-            AlertDialog
-                .Builder(ctx)
-                .setMessage(R.string.kiosk_update_checking)
-                .setCancelable(false)
-                .create()
-        checkingDialog.show()
-
-        lifecycleScope.launch {
-            val result = KioskSelfUpdater.fetchLatestRelease()
-            checkingDialog.dismiss()
-            if (!isAdded || context == null) return@launch
-
-            result
-                .onSuccess { release ->
-                    val isNewer = KioskSelfUpdater.isNewerRelease(BuildConfig.VERSION_NAME, release.tagName)
-                    val title =
-                        getString(
-                            if (isNewer) R.string.kiosk_update_available_title else R.string.kiosk_update_up_to_date_title,
-                            release.tagName,
-                        )
-                    val message =
-                        getString(
-                            R.string.kiosk_update_confirm_message,
-                            BuildConfig.VERSION_NAME,
-                            release.tagName,
-                        )
-                    AlertDialog
-                        .Builder(ctx)
-                        .setTitle(title)
-                        .setMessage(message)
-                        .setPositiveButton(R.string.kiosk_update_download_now) { _, _ ->
-                            downloadAndInstallFromGithub(ctx, release.apkUrl)
-                        }.setNegativeButton(R.string.dialog_cancel, null)
-                        .show()
-                }.onFailure { e ->
-                    showThemedToast(
-                        ctx,
-                        getString(R.string.kiosk_update_failed_toast, e.message ?: "network error"),
-                        false,
-                    )
-                }
-        }
-    }
-
-    private fun downloadAndInstallFromGithub(
-        ctx: Context,
-        apkUrl: String,
-    ) {
-        val density = ctx.resources.displayMetrics.density
-        val pad = (24 * density).toInt()
-        val messageView =
-            TextView(ctx).apply {
-                text = getString(R.string.kiosk_update_downloading, 0)
-                textSize = 14f
-            }
-        val progressBar =
-            LinearProgressIndicator(ctx).apply {
-                isIndeterminate = true
-                max = 100
-                layoutParams =
-                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                        topMargin = (12 * density).toInt()
-                    }
-            }
-        val box =
-            LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, pad / 2)
-                addView(messageView)
-                addView(progressBar)
-            }
-        val progressDialog =
-            AlertDialog
-                .Builder(ctx)
-                .setTitle(R.string.kiosk_action_update_github)
-                .setView(box)
-                .setCancelable(false)
-                .create()
-        progressDialog.show()
-
-        lifecycleScope.launch {
-            val downloadResult =
-                KioskSelfUpdater.downloadApkToCache(ctx, apkUrl) { downloaded, total ->
-                    if (total > 0L) {
-                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                        uiHandler.post {
-                            if (progressDialog.isShowing) {
-                                progressBar.isIndeterminate = false
-                                progressBar.progress = pct
-                                messageView.text = getString(R.string.kiosk_update_downloading, pct)
-                            }
-                        }
-                    }
-                }
-            val apkFile =
-                downloadResult.getOrElse { e ->
-                    progressDialog.dismiss()
-                    if (isAdded && context != null) {
-                        showThemedToast(
-                            ctx,
-                            getString(R.string.kiosk_update_failed_toast, e.message ?: "download error"),
-                            false,
-                        )
-                    }
-                    return@launch
-                }
-
-            withContext(Dispatchers.Main) {
-                if (progressDialog.isShowing) {
-                    progressBar.isIndeterminate = true
-                    messageView.text = getString(R.string.kiosk_update_installing)
-                }
-            }
-
-            val installResult = KioskSelfUpdater.installApkFile(ctx, apkFile, fromStoreOrNetwork = true)
-            progressDialog.dismiss()
-            if (!isAdded || context == null) return@launch
-
-            installResult
-                .onSuccess {
-                    showThemedToast(ctx, R.string.kiosk_update_committed_toast, false)
-                }.onFailure { e ->
-                    KioskSelfUpdater.cleanupCache(ctx)
-                    showThemedToast(
-                        ctx,
-                        getString(R.string.kiosk_update_failed_toast, e.message ?: "install error"),
-                        false,
-                    )
-                }
-        }
-    }
-
-    private fun installLocalApkUri(
-        ctx: Context,
-        uri: Uri,
-    ) {
-        val progressDialog =
-            AlertDialog
-                .Builder(ctx)
-                .setMessage(R.string.kiosk_update_installing)
-                .setCancelable(false)
-                .create()
-        progressDialog.show()
-
-        lifecycleScope.launch {
-            val copyResult = KioskSelfUpdater.copyUriToCache(ctx, uri)
-            val apkFile =
-                copyResult.getOrElse { e ->
-                    progressDialog.dismiss()
-                    if (isAdded && context != null) {
-                        showThemedToast(
-                            ctx,
-                            getString(R.string.kiosk_update_failed_toast, e.message ?: "read error"),
-                            false,
-                        )
-                    }
-                    return@launch
-                }
-
-            val installResult = KioskSelfUpdater.installApkFile(ctx, apkFile, fromStoreOrNetwork = false)
-            progressDialog.dismiss()
-            if (!isAdded || context == null) return@launch
-
-            installResult
-                .onSuccess {
-                    showThemedToast(ctx, R.string.kiosk_update_committed_toast, false)
-                }.onFailure { e ->
-                    KioskSelfUpdater.cleanupCache(ctx)
-                    showThemedToast(
-                        ctx,
-                        getString(R.string.kiosk_update_failed_toast, e.message ?: "install error"),
-                        false,
-                    )
-                }
         }
     }
 

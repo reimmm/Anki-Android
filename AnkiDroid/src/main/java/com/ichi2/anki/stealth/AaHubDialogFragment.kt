@@ -5,31 +5,34 @@ package com.ichi2.anki.stealth
 import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import com.ichi2.anki.BuildConfig
 import com.ichi2.anki.R
+import com.ichi2.anki.kiosk.AaSystemDialogFragment
+import com.ichi2.anki.kiosk.KioskAccessibilityService
+import com.ichi2.anki.kiosk.KioskControllerUnlockManager
 import com.ichi2.anki.kiosk.KioskManager
 import com.ichi2.anki.kiosk.KioskStatusDialogFragment
 import com.ichi2.anki.kiosk.StudyNudgeManager
 import com.ichi2.anki.kiosk.StudyNudgeSettingsDialogFragment
-import com.ichi2.anki.stealth.StealthStudyManager.AodCardDisplayMode
 import com.ichi2.anki.stealth.StealthStudyManager.AudioChannelMode
+import com.ichi2.anki.stealth.StealthStudyManager.BossKeyStyle
 import com.ichi2.anki.stealth.StealthStudyManager.FeedbackStyle
 import com.ichi2.anki.stealth.StealthStudyManager.StealthScreenMode
+import com.ichi2.anki.stealth.StealthStudyManager.VolumeButtonsMode
 
 /**
- * Unified hub dialog for all AnkiDroid AA custom features, consolidating the previously
- * scattered overflow menu entries into a single clean menu with quick actions (when studying)
- * and 4 categorized cards with live status subtitles.
+ * Unified role-based hub dialog for all AnkiDroid AA custom features.
+ *
+ * Groups settings cleanly by responsibility using [AaDialogUi]:
+ * - Quick actions (when opened from an active study screen)
+ * - Study customization: Display/AOD/disguise, Audio/earphone safety, Controls/Auto Advance/shortcuts
+ * - Habits & device management: Study nudges, Kiosk mode, Permissions & app updates
  *
  * When Kiosk mode is actively locked, opens [KioskStatusDialogFragment] directly so lock controls
  * stay front and center and non-Kiosk settings remain inaccessible.
@@ -43,7 +46,6 @@ class AaHubDialogFragment : DialogFragment() {
         val kioskSnap = KioskManager.getStatusSnapshot(ctx)
         if (kioskSnap.isLocked) {
             val fm = parentFragmentManager
-            view?.post { }
             return AlertDialog
                 .Builder(ctx)
                 .setTitle(R.string.kiosk_mode)
@@ -53,35 +55,24 @@ class AaHubDialogFragment : DialogFragment() {
                 }.create()
         }
 
-        val density = ctx.resources.displayMetrics.density
+        val ui = AaDialogUi(ctx)
+        val (scrollView, container) = ui.createScrollableContainer(paddingHorizontalDp = 20)
+        val fm = parentFragmentManager
+        val settingsCb = onSettingsChanged
 
-        fun dp(value: Int): Int = (value * density).toInt()
-
-        val container =
-            LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(10), dp(20), dp(8))
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-            }
-
-        // Quick actions row shown only when opened from an active study screen
+        // Quick actions (only when opened from an active study screen)
         if (onQuickModeSelected != null) {
-            container.addView(
-                TextView(ctx).apply {
-                    text = getString(R.string.aa_hub_quick_section)
-                    textSize = 13f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(dp(4), dp(2), dp(4), dp(6))
-                },
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
-            )
+            ui.addGroupHeader(container, R.string.aa_hub_quick_section, isFirst = true)
 
             val quickRow =
                 LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                    layoutParams =
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            WRAP_CONTENT,
+                        )
                 }
-
             val blackoutBtn =
                 MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = getString(R.string.aa_hub_quick_blackout)
@@ -98,98 +89,57 @@ class AaHubDialogFragment : DialogFragment() {
                         dismissAllowingStateLoss()
                     }
                 }
-
             quickRow.addView(
                 blackoutBtn,
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(4) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(4) },
             )
             quickRow.addView(
                 bossKeyBtn,
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ui.dp(4) },
             )
             container.addView(quickRow)
 
-            container.addView(
-                MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    text = getString(R.string.stealth_lock_aod_open_now)
-                    setOnClickListener {
-                        LockScreenAodStudyActivity.launch(ctx)
-                        dismissAllowingStateLoss()
-                    }
-                },
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = dp(4)
-                    bottomMargin = dp(10)
-                },
-            )
+            ui.addOutlinedButton(container, getString(R.string.stealth_lock_aod_open_now)) {
+                LockScreenAodStudyActivity.launch(ctx)
+                dismissAllowingStateLoss()
+            }
         }
 
-        fun addCategoryCard(
-            titleResId: Int,
-            subtitle: String,
-            onClick: () -> Unit,
-        ) {
-            val card =
-                MaterialCardView(ctx).apply {
-                    radius = dp(12).toFloat()
-                    cardElevation = 0f
-                    strokeWidth = dp(1)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onClick() }
-                }
-            val inner =
-                LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(12), dp(16), dp(12))
-                }
-            inner.addView(
-                TextView(ctx).apply {
-                    text = getString(titleResId)
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                },
-            )
-            inner.addView(
-                TextView(ctx).apply {
-                    text = subtitle
-                    textSize = 12.5f
-                    alpha = 0.78f
-                    setPadding(0, dp(2), 0, 0)
-                },
-            )
-            card.addView(inner)
-            container.addView(
-                card,
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = dp(6)
-                },
-            )
-        }
+        // Group 1: Study customization
+        ui.addGroupHeader(container, R.string.aa_hub_group_study, isFirst = onQuickModeSelected == null)
 
-        val fm = parentFragmentManager
-        val settingsCb = onSettingsChanged
-
-        // 1. Lock-screen AOD & launch shortcuts
-        addCategoryCard(
-            titleResId = R.string.aa_hub_aod_title,
-            subtitle = buildAodSummary(ctx),
+        ui.addHubCard(
+            container = container,
+            titleResId = R.string.aa_hub_display_title,
+            subtitle = buildDisplaySummary(ctx),
         ) {
             dismissAllowingStateLoss()
-            AodLockScreenSettingsDialogFragment.show(fm, onSettingsChanged = settingsCb)
+            AaDisplaySettingsDialogFragment.show(fm, onSettingsChanged = settingsCb)
         }
 
-        // 2. Stealth study, audio & keys
-        addCategoryCard(
-            titleResId = R.string.aa_hub_stealth_title,
-            subtitle = buildStealthSummary(ctx),
+        ui.addHubCard(
+            container = container,
+            titleResId = R.string.aa_hub_audio_title,
+            subtitle = buildAudioSummary(ctx),
         ) {
             dismissAllowingStateLoss()
-            StealthStudySettingsDialogFragment.show(fm, onSettingsChanged = settingsCb)
+            AaAudioSettingsDialogFragment.show(fm, onSettingsChanged = settingsCb)
         }
 
-        // 3. Study nudges & reminders
-        addCategoryCard(
+        ui.addHubCard(
+            container = container,
+            titleResId = R.string.aa_hub_controls_title,
+            subtitle = buildControlsSummary(ctx),
+        ) {
+            dismissAllowingStateLoss()
+            AaControlsSettingsDialogFragment.show(fm, onSettingsChanged = settingsCb)
+        }
+
+        // Group 2: Habits & device management
+        ui.addGroupHeader(container, R.string.aa_hub_group_management)
+
+        ui.addHubCard(
+            container = container,
             titleResId = R.string.aa_hub_nudge_title,
             subtitle = buildNudgeSummary(ctx),
         ) {
@@ -197,24 +147,24 @@ class AaHubDialogFragment : DialogFragment() {
             StudyNudgeSettingsDialogFragment.show(fm)
         }
 
-        // 4. Kiosk mode & app updates
-        addCategoryCard(
+        ui.addHubCard(
+            container = container,
             titleResId = R.string.aa_hub_kiosk_title,
-            subtitle =
-                getString(
-                    if (kioskSnap.isDeviceOwner) {
-                        R.string.aa_hub_kiosk_summary_owner
-                    } else {
-                        R.string.aa_hub_kiosk_summary_standard
-                    },
-                    BuildConfig.VERSION_NAME,
-                ),
+            subtitle = buildKioskSummary(kioskSnap),
         ) {
             dismissAllowingStateLoss()
             KioskStatusDialogFragment.show(fm)
         }
 
-        val scrollView = ScrollView(ctx).apply { addView(container) }
+        ui.addHubCard(
+            container = container,
+            titleResId = R.string.aa_hub_system_title,
+            subtitle = buildSystemSummary(kioskSnap),
+        ) {
+            dismissAllowingStateLoss()
+            AaSystemDialogFragment.show(fm)
+        }
+
         return AlertDialog
             .Builder(ctx)
             .setTitle(R.string.aa_menu_title)
@@ -223,21 +173,24 @@ class AaHubDialogFragment : DialogFragment() {
             .create()
     }
 
-    private fun buildAodSummary(ctx: Context): String {
+    private fun buildDisplaySummary(ctx: Context): String {
         val s = StealthStudyManager.getSettings(ctx)
-        if (!s.lockScreenAodEnabled) {
-            return getString(R.string.aa_hub_aod_summary_off)
+        val faceDown = getString(if (s.faceDownStealthEnabled) R.string.aa_hub_facedown_on else R.string.aa_hub_facedown_off)
+        val boss =
+            getString(
+                when (s.bossKeyStyle) {
+                    BossKeyStyle.CLOCK -> R.string.aa_hub_boss_clock
+                    BossKeyStyle.CALCULATOR -> R.string.aa_hub_boss_calc
+                },
+            )
+        return if (s.lockScreenAodEnabled) {
+            getString(R.string.aa_hub_display_summary_on, s.lockScreenAodBrightnessPercent, faceDown, boss)
+        } else {
+            getString(R.string.aa_hub_display_summary_off, faceDown, boss)
         }
-        val modeLabel =
-            when (s.aodCardDisplayMode) {
-                AodCardDisplayMode.SINGLE_SIDE -> getString(R.string.aod_card_mode_single_side)
-                AodCardDisplayMode.FRONT_ONLY -> getString(R.string.aod_card_mode_front_only)
-                AodCardDisplayMode.BACK_ONLY -> getString(R.string.aod_card_mode_back_only)
-            }
-        return getString(R.string.aa_hub_aod_summary_on, modeLabel, s.lockScreenAodBrightnessPercent)
     }
 
-    private fun buildStealthSummary(ctx: Context): String {
+    private fun buildAudioSummary(ctx: Context): String {
         val s = StealthStudyManager.getSettings(ctx)
         val feedback =
             when (s.feedbackStyle) {
@@ -252,7 +205,38 @@ class AaHubDialogFragment : DialogFragment() {
                 AudioChannelMode.RIGHT_ONLY -> getString(R.string.stealth_channel_right_only)
                 AudioChannelMode.BOTH_NORMAL -> getString(R.string.stealth_channel_both)
             }
-        return getString(R.string.aa_hub_stealth_summary, feedback, channel)
+        return getString(
+            if (s.btAudioOnlyEnabled) R.string.aa_hub_audio_summary_bt else R.string.aa_hub_audio_summary_all,
+            feedback,
+            channel,
+        )
+    }
+
+    private fun buildControlsSummary(ctx: Context): String {
+        val s = StealthStudyManager.getSettings(ctx)
+        val deadMan =
+            if (s.deadManEnabled) {
+                getString(R.string.aa_hub_controls_deadman_on, s.deadManLimitCards)
+            } else {
+                getString(R.string.aa_hub_controls_deadman_off)
+            }
+        val vol =
+            getString(
+                when (s.volumeButtonsMode) {
+                    VolumeButtonsMode.ALWAYS -> R.string.aa_hub_vol_always
+                    VolumeButtonsMode.STEALTH_ONLY -> R.string.aa_hub_vol_stealth
+                    VolumeButtonsMode.OFF -> R.string.aa_hub_vol_off
+                },
+            )
+        val key =
+            getString(
+                if (KioskControllerUnlockManager.getBinding(ctx) != null) {
+                    R.string.aa_hub_controls_key_set
+                } else {
+                    R.string.aa_hub_controls_key_unset
+                },
+            )
+        return getString(R.string.aa_hub_controls_summary, deadMan, vol, key)
     }
 
     private fun buildNudgeSummary(ctx: Context): String {
@@ -268,6 +252,42 @@ class AaHubDialogFragment : DialogFragment() {
         } else {
             getString(R.string.aa_hub_nudge_summary_on, active.joinToString(" / "))
         }
+    }
+
+    private fun buildKioskSummary(snap: KioskManager.KioskStatusSnapshot): String {
+        val qr = getString(if (snap.hasQrKey) R.string.aa_hub_kiosk_qr_set else R.string.aa_hub_kiosk_qr_unset)
+        val status =
+            if (snap.isBreakActive) {
+                getString(R.string.kiosk_status_break, KioskManager.formatDuration(snap.remainingBreakMillis))
+            } else {
+                getString(R.string.kiosk_status_unlocked)
+            }
+        val base = getString(R.string.aa_hub_kiosk_summary, status, qr)
+        return if (snap.bankedBreakMillis > 0L) {
+            "$base · ${KioskManager.formatDuration(snap.bankedBreakMillis)}"
+        } else {
+            base
+        }
+    }
+
+    private fun buildSystemSummary(snap: KioskManager.KioskStatusSnapshot): String {
+        val accessibility =
+            getString(
+                if (KioskAccessibilityService.isRunning()) {
+                    R.string.aa_hub_state_active
+                } else {
+                    R.string.aa_hub_state_inactive
+                },
+            )
+        val owner =
+            getString(
+                if (snap.isDeviceOwner) {
+                    R.string.aa_hub_state_active
+                } else {
+                    R.string.aa_hub_state_inactive
+                },
+            )
+        return getString(R.string.aa_hub_system_summary, accessibility, owner, BuildConfig.VERSION_NAME)
     }
 
     companion object {

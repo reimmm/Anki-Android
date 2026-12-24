@@ -11,7 +11,6 @@ import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.OnErrorListener
 import com.ichi2.anki.cardviewer.CardMediaPlayer
 import com.ichi2.anki.cardviewer.MediaErrorHandler
-import com.ichi2.anki.common.android.appContext
 import com.ichi2.anki.launchCatchingIO
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.TtsPlayer
@@ -21,7 +20,6 @@ import com.ichi2.anki.pages.AnkiServer
 import com.ichi2.anki.pages.PostRequestHandler
 import com.ichi2.anki.pages.PostRequestUri
 import com.ichi2.anki.stealth.AodCardFormatter
-import com.ichi2.anki.stealth.StealthStudyManager
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -131,8 +129,7 @@ abstract class CardViewerViewModel(
             withCol { media.escapeMediaFilenames(card.answer(this)) }
         val (question, answer) =
             if (isAodLockScreenMode) {
-                val mode = StealthStudyManager.getSettings(appContext).aodCardDisplayMode
-                AodCardFormatter.formatQuestionForAod(rawQuestion, mode) to
+                AodCardFormatter.stripAudioAndMediaMarkup(rawQuestion) to
                     AodCardFormatter.stripAudioAndMediaMarkup(rawAnswer)
             } else {
                 rawQuestion to rawAnswer
@@ -159,9 +156,7 @@ abstract class CardViewerViewModel(
         val rawAnswer = mungeQA(answerData)
         val answer =
             if (isAodLockScreenMode) {
-                val mode = StealthStudyManager.getSettings(appContext).aodCardDisplayMode
-                val rawQuestion = mungeQA(withCol { card.question(this) })
-                AodCardFormatter.formatAnswerForAod(rawAnswer, rawQuestion, mode)
+                AodCardFormatter.stripAudioAndMediaMarkup(rawAnswer)
             } else {
                 rawAnswer
             }

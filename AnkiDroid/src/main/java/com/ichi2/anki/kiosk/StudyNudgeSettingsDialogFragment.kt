@@ -6,14 +6,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.InputType
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
@@ -24,16 +17,14 @@ import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.libanki.DeckId
+import com.ichi2.anki.stealth.AaDialogUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Configuration dialog for gentle study nudges:
- * - Target deck (default: last studied deck, or any specific deck)
- * - Device unlock overlay nudge (cards N, cooldown minutes)
- * - Target app launch overlay nudge (target apps, cards N, post-completion allowance M minutes)
- * - Idle reminder notification (notify X minutes after last review)
+ * Group 4 (`AnkiDroid AA` > Habits & device management): Gentle study nudges.
+ * Accessibility permissions are centralized in [AaSystemDialogFragment].
  */
 class StudyNudgeSettingsDialogFragment : DialogFragment() {
     private var selectedDeckId: DeckId = StudyNudgeManager.TARGET_DECK_LAST_STUDIED
@@ -50,118 +41,51 @@ class StudyNudgeSettingsDialogFragment : DialogFragment() {
     private lateinit var selectAppsBtn: MaterialButton
     private lateinit var reminderSwitch: MaterialSwitch
     private lateinit var reminderMinutesInput: EditText
-    private lateinit var accessibilityHintBtn: MaterialButton
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val ctx = requireContext()
+        val ui = AaDialogUi(ctx)
         val settings = StudyNudgeManager.getSettings(ctx)
         selectedDeckId = settings.targetDeckId
         selectedDeckName = settings.targetDeckName
         selectedAppPackages = settings.appPackages.toMutableSet()
 
-        val density = ctx.resources.displayMetrics.density
-
-        fun dp(value: Int): Int = (value * density).toInt()
-
-        val container =
-            LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(24), dp(12), dp(24), dp(8))
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-            }
-
-        fun addSectionTitle(resId: Int) {
-            val tv =
-                TextView(ctx).apply {
-                    text = getString(resId)
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(0, dp(14), 0, dp(4))
-                }
-            container.addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-
-        fun addFieldLabel(resId: Int) {
-            val tv =
-                TextView(ctx).apply {
-                    text = getString(resId)
-                    textSize = 13f
-                    setPadding(0, dp(6), 0, 0)
-                }
-            container.addView(tv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-
-        fun addNumberInput(initialValue: Int): EditText =
-            EditText(ctx).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER
-                setText(initialValue.toString())
-                setSelection(text.length)
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-
-        fun addSwitch(
-            resId: Int,
-            checked: Boolean,
-        ): MaterialSwitch =
-            MaterialSwitch(ctx).apply {
-                text = getString(resId)
-                isChecked = checked
-                setPadding(0, dp(4), 0, dp(4))
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-
-        // Accessibility hint if service is not running
-        accessibilityHintBtn =
-            MaterialButton(ctx).apply {
-                text = getString(R.string.kiosk_action_open_accessibility)
-                visibility = if (KioskAccessibilityService.isRunning()) View.GONE else View.VISIBLE
-                setOnClickListener {
-                    KioskAccessibilityService.openAccessibilitySettings(ctx)
-                }
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
+        val (scrollView, container) = ui.createScrollableContainer(paddingHorizontalDp = 24)
 
         // Common: Target Deck
-        addSectionTitle(R.string.study_nudge_section_deck)
+        ui.addSectionHeader(container, R.string.study_nudge_section_deck, isFirst = true)
         deckSummaryBtn =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                setOnClickListener { showDeckPickerDialog(ctx) }
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            ui.addOutlinedButton(container) {
+                showDeckPickerDialog(ctx)
             }
         refreshDeckButtonLabel()
 
-        // 1. Device unlock nudge
-        addSectionTitle(R.string.study_nudge_section_unlock)
-        unlockSwitch = addSwitch(R.string.study_nudge_unlock_enable, settings.unlockEnabled)
-        addFieldLabel(R.string.study_nudge_cards_label)
-        unlockCardsInput = addNumberInput(settings.unlockCards)
-        addFieldLabel(R.string.study_nudge_unlock_cooldown_label)
-        unlockCooldownInput = addNumberInput(settings.unlockCooldownMinutes)
+        // Device unlock nudge
+        ui.addSectionHeader(container, R.string.study_nudge_section_unlock)
+        unlockSwitch = ui.addSwitch(container, R.string.study_nudge_unlock_enable, settings.unlockEnabled)
+        ui.addFieldLabel(container, R.string.study_nudge_cards_label)
+        unlockCardsInput = ui.addNumberInput(container, settings.unlockCards)
+        ui.addFieldLabel(container, R.string.study_nudge_unlock_cooldown_label)
+        unlockCooldownInput = ui.addNumberInput(container, settings.unlockCooldownMinutes)
 
-        // 2. Target app launch nudge
-        addSectionTitle(R.string.study_nudge_section_app)
-        appSwitch = addSwitch(R.string.study_nudge_app_enable, settings.appEnabled)
+        // Target app launch nudge
+        ui.addSectionHeader(container, R.string.study_nudge_section_app)
+        appSwitch = ui.addSwitch(container, R.string.study_nudge_app_enable, settings.appEnabled)
         selectAppsBtn =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                setOnClickListener { showAppMultiSelectDialog(ctx) }
-                container.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            ui.addOutlinedButton(container) {
+                showAppMultiSelectDialog(ctx)
             }
         refreshAppsButtonLabel()
-        addFieldLabel(R.string.study_nudge_cards_label)
-        appCardsInput = addNumberInput(settings.appCards)
-        addFieldLabel(R.string.study_nudge_app_allow_minutes_label)
-        appAllowMinutesInput = addNumberInput(settings.appAllowMinutes)
+        ui.addFieldLabel(container, R.string.study_nudge_cards_label)
+        appCardsInput = ui.addNumberInput(container, settings.appCards)
+        ui.addFieldLabel(container, R.string.study_nudge_app_allow_minutes_label)
+        appAllowMinutesInput = ui.addNumberInput(container, settings.appAllowMinutes)
 
-        // 3. Idle reminder notification
-        addSectionTitle(R.string.study_nudge_section_reminder)
-        reminderSwitch = addSwitch(R.string.study_nudge_reminder_enable, settings.reminderEnabled)
-        addFieldLabel(R.string.study_nudge_reminder_minutes_label)
-        reminderMinutesInput = addNumberInput(settings.reminderMinutes)
-
-        val scrollView =
-            ScrollView(ctx).apply {
-                addView(container)
-            }
+        // Idle reminder notification
+        ui.addSectionHeader(container, R.string.study_nudge_section_reminder)
+        reminderSwitch = ui.addSwitch(container, R.string.study_nudge_reminder_enable, settings.reminderEnabled)
+        ui.addFieldLabel(container, R.string.study_nudge_reminder_minutes_label)
+        reminderMinutesInput = ui.addNumberInput(container, settings.reminderMinutes)
 
         val dialog =
             AlertDialog
@@ -180,13 +104,6 @@ class StudyNudgeSettingsDialogFragment : DialogFragment() {
             }
         }
         return dialog
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::accessibilityHintBtn.isInitialized) {
-            accessibilityHintBtn.visibility = if (KioskAccessibilityService.isRunning()) View.GONE else View.VISIBLE
-        }
     }
 
     private fun refreshDeckButtonLabel() {

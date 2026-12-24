@@ -350,7 +350,7 @@ open class PrefsRepository(
     val ignoreDisplayCutout by booleanPref(R.string.ignore_display_cutout_key, false)
     val autoFocusTypeAnswer by booleanPref(R.string.type_in_answer_focus_key, true)
     val showAnswerFeedback by booleanPref(R.string.show_answer_feedback_key, defaultValue = true)
-    val soundFeedbackMuteGood by booleanPref(R.string.sound_feedback_mute_good_key, defaultValue = false)
+    var soundFeedbackMuteGood by booleanPref(R.string.sound_feedback_mute_good_key, defaultValue = false)
     var duckBackgroundAudio by booleanPref(R.string.duck_background_audio_key, defaultValue = true)
     var showAnswerButtons by booleanPref(R.string.show_answer_buttons_key, true)
     val keepScreenOn by booleanPref(R.string.keep_screen_on_preference, defaultValue = false)

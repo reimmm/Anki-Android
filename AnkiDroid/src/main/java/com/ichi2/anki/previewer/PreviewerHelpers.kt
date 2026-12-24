@@ -61,12 +61,6 @@ fun stdHtml(
                 background-color: #000000 !important;
                 color: #A8A8A8 !important;
             }
-            html#ankidroid-aod-root.aod-lock-screen body {
-                min-height: 100vh !important;
-                margin: 0 !important;
-                display: flex !important;
-                flex-direction: column !important;
-            }
             html#ankidroid-aod-root.aod-lock-screen #qa,
             html#ankidroid-aod-root.aod-lock-screen #qa * {
                 background-color: transparent !important;
@@ -74,16 +68,6 @@ fun stdHtml(
                 border-color: #262626 !important;
                 box-shadow: none !important;
                 text-shadow: none !important;
-            }
-            html#ankidroid-aod-root.aod-lock-screen #qa {
-                margin: auto 0 !important;
-                width: 100% !important;
-                box-sizing: border-box !important;
-                text-align: center !important;
-                padding: 16px 20px !important;
-                font-weight: 300 !important;
-                line-height: 1.55 !important;
-                letter-spacing: 0.02em !important;
             }
             html#ankidroid-aod-root.aod-lock-screen #qa .cloze {
                 color: #D8D8D8 !important;
@@ -101,14 +85,8 @@ fun stdHtml(
             html#ankidroid-aod-root.aod-lock-screen #qa .replay-button,
             html#ankidroid-aod-root.aod-lock-screen #qa .soundLink,
             html#ankidroid-aod-root.aod-lock-screen #qa audio,
-            html#ankidroid-aod-root.aod-lock-screen #qa video,
-            html#ankidroid-aod-root.aod-lock-screen #qa hr#answer {
+            html#ankidroid-aod-root.aod-lock-screen #qa video {
                 display: none !important;
-            }
-            html#ankidroid-aod-root.aod-lock-screen #qa .aod-empty-side {
-                color: #3D3D3D !important;
-                letter-spacing: 0.35em !important;
-                font-size: 20px !important;
             }
             html#ankidroid-aod-root.aod-lock-screen #qa img,
             html#ankidroid-aod-root.aod-lock-screen #qa svg,
@@ -119,6 +97,9 @@ fun stdHtml(
             html#ankidroid-aod-root.aod-lock-screen #qa hr {
                 border-color: #262626 !important;
                 background-color: #262626 !important;
+            }
+            html#ankidroid-aod-root.aod-lock-screen #qa {
+                padding: 8px 6px !important;
             }
             """.trimIndent()
         } else {
